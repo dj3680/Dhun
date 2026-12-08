@@ -12,7 +12,7 @@
     'https://pipedapi.reallyaweso.me',
     'https://pipedapi.leptons.xyz'
   ];
-  var SAAVN = 'https://saavn.sumit.co/api';
+  var SAAVN_BASES = ['https://saavn.vercel.app/api', 'https://saavn.sumit.co/api'];
   var current = localStorage.getItem('dhun_instance') || '';
 
   function fetchT(url, ms) {
@@ -76,9 +76,8 @@
     w.forEach(function (word) { if (g.indexOf(word) >= 0) hit++; });
     return hit / w.length;
   }
-  function saavnResolve(track) {
-    var q = cleanTitle(track.title) || track.title;
-    return fetchT(SAAVN + '/search/songs?query=' + encodeURIComponent(q) + '&limit=5', 9000)
+  function saavnTryBase(base, q, track) {
+    return fetchT(base + '/search/songs?query=' + encodeURIComponent(q) + '&limit=5', 9000)
       .then(function (d) {
         var results = (d && d.data && d.data.results) || [];
         var best = null, bestScore = 0;
@@ -91,8 +90,17 @@
           return (parseInt(b.quality, 10) || 0) - (parseInt(a.quality, 10) || 0);
         });
         return urls[0].url;
-      })
-      .catch(function () { return null; });
+      });
+  }
+  /* Failover: if one Saavn server hits its free limit (HTTP 429), the next serves. */
+  function saavnResolve(track) {
+    var q = cleanTitle(track.title) || track.title;
+    var chain = Promise.reject(new Error('start'));
+    SAAVN_BASES.forEach(function (base) {
+      chain = chain.catch(function () { return saavnTryBase(base, q, track); })
+        .then(function (url) { if (url) return url; throw new Error('no match'); });
+    });
+    return chain.catch(function () { return null; });
   }
 
   window.DhunAPI = {
