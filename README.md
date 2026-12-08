@@ -1,4 +1,4 @@
-# Dhun — Your Music, Your Code
+# Dhun — Your Music, Your Dhun ID
 
 A personal music app with a **Glassmorphism** UI and a Spotify-like experience.
 Songs stream from YouTube **without ads**. There are no usernames and no
@@ -29,7 +29,7 @@ itself so the complete flow can be tested instantly:
 | Admin | 9000000001 |
 | User  | 9000000002 |
 
-Demo codes are visible in the source and stored per-device. Do not share
+Demo Dhun IDs are visible in the source and stored per-device. Do not share
 real access until the backend below is connected.
 
 ## Going real: connect the free backend (2 minutes)
