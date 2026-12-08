@@ -284,3 +284,32 @@ main{padding:6px 18px 190px;max-width:760px;margin:0 auto}
 .dot.on{background:#1d9e62}
 #plRepeat{position:relative}
 .rep1{position:absolute;top:1px;right:1px;font-size:9px;font-weight:900;background:var(--accent);color:#fff;border-radius:50%;width:14px;height:14px;display:flex;align-items:center;justify-content:center}
+
+/* ===== Round 2 edits: app-like behaviour + fixes ===== */
+html,body{overscroll-behavior:none;overscroll-behavior-y:none}
+body{
+  -webkit-user-select:none;user-select:none;
+  -webkit-touch-callout:none;
+  touch-action:manipulation;
+}
+input,textarea{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+
+/* top bar turns frosted glass once the page scrolls */
+.topbar{transition:background .25s ease, box-shadow .25s ease}
+.topbar.scrolled{
+  background:rgba(250,248,245,.55);
+  -webkit-backdrop-filter:blur(20px) saturate(1.6);backdrop-filter:blur(20px) saturate(1.6);
+  box-shadow:0 12px 32px rgba(90,80,160,.10);
+  border-bottom:1px solid rgba(255,255,255,.55);
+}
+
+/* mini player always floats fully above the nav bar, incl. gesture phones */
+#miniPlayer{bottom:calc(96px + env(safe-area-inset-bottom));z-index:35}
+
+/* profile extras */
+.prof-info{flex:1;min-width:0}
+.stat-card{margin-top:12px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.stat-label{display:block;font-size:10.5px;font-weight:900;letter-spacing:1.4px;color:var(--ink2)}
+.stat-value{font-size:22px;font-weight:900}
+.stat-note{color:var(--ink2);font-weight:600;font-size:12px;text-align:right}
+.pl-extra{justify-content:center}

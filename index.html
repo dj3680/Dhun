@@ -2,15 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Dhun — Your Music, Your Code</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Dhun — Your Music, Your Dhun ID</title>
 <meta name="theme-color" content="#f6f3ef">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="assets/img/icon.svg">
 <link rel="apple-touch-icon" href="assets/img/icon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/style.css?v=2">
+<link rel="stylesheet" href="assets/css/style.css?v=3">
 </head>
 <body>
 <div class="blobs" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="b4"></i></div>
@@ -21,8 +21,8 @@
     <div class="glass card login-card">
       <img class="logo" src="assets/img/icon.svg" alt="Dhun">
       <h1>Dhun</h1>
-      <p class="tagline">Your music, your code.</p>
-      <p class="login-hint">Enter your 10-digit code number</p>
+      <p class="tagline">Your music, your Dhun ID.</p>
+      <p class="login-hint">Enter your 10-digit Dhun ID</p>
       <div id="codeBoxes" class="code-boxes"></div>
       <p id="loginError" class="error"></p>
       <div class="keypad" id="keypad">
@@ -42,7 +42,7 @@
   <header class="topbar">
     <div class="brand"><img src="assets/img/icon.svg" alt=""><span>Dhun</span></div>
     <button id="btnAdminTop" class="chip hidden"><svg class="ic" viewBox="0 0 24 24"><line x1="4" y1="7" x2="20" y2="7"/><circle cx="9" cy="7" r="2.2"/><line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2.2"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="7" cy="17" r="2.2"/></svg> Admin</button>
-    <button id="btnProfileTop" class="avatar-btn" title="Profile"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg></button>
+    <button id="btnLikedTop" class="avatar-btn" title="Liked Songs"><svg class="ic" viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg></button>
   </header>
 
   <main id="pages">
@@ -53,6 +53,10 @@
       <div id="recentRow" class="shelf-wrap hidden">
         <h3>Recently played</h3>
         <div class="shelf" id="recentShelf"></div>
+      </div>
+      <div id="madeRow" class="shelf-wrap hidden">
+        <h3>Made for you</h3>
+        <div class="shelf" id="madeShelf"></div>
       </div>
       <div class="shelf-wrap">
         <h3>Trending in India</h3>
@@ -122,34 +126,42 @@
       <h2>Profile</h2>
       <div class="glass card profile-card">
         <div class="avatar-big"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg></div>
-        <div>
+        <div class="prof-info">
           <b id="profName">User</b>
           <small id="profCode"></small>
           <small id="profDevice"></small>
         </div>
+        <button id="btnEditName" class="icon-btn glass-btn" title="Edit name"><svg class="ic" viewBox="0 0 24 24"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg></button>
+      </div>
+      <div class="glass card stat-card">
+        <div>
+          <small class="stat-label">TOTAL LISTENING TIME</small>
+          <b id="profListen" class="stat-value">0 min</b>
+        </div>
+        <small class="stat-note">All songs you have played, combined.</small>
       </div>
       <div class="glass menu">
         <button id="menuAdmin" class="menu-row hidden"><svg class="ic" viewBox="0 0 24 24"><line x1="4" y1="7" x2="20" y2="7"/><circle cx="9" cy="7" r="2.2"/><line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2.2"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="7" cy="17" r="2.2"/></svg> Admin Panel <i><svg class="ic" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></i></button>
-        <button id="menuBackend" class="menu-row"><svg class="ic" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg> Backend Connection <i><svg class="ic" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></i></button>
-        <button id="menuInstance" class="menu-row"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg> Music Server <i id="instName">auto</i></button>
+        <button id="menuBackend" class="menu-row hidden"><svg class="ic" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg> Backend Connection <i><svg class="ic" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></i></button>
+        <button id="menuInstance" class="menu-row hidden"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg> Music Server <i id="instName">auto</i></button>
         <button id="menuLogout" class="menu-row danger"><svg class="ic" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg> Logout <i><svg class="ic" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></i></button>
       </div>
-      <p class="foot-note">Dhun trial build · Songs stream from YouTube without ads.<br>One code works on one device at a time.</p>
+      <p class="foot-note">Dhun trial build · Songs stream from YouTube without ads.<br>One Dhun ID works on one device at a time.</p>
     </div>
 
     <!-- ADMIN -->
     <div class="page hidden" id="page-admin">
       <button class="back-btn" id="adminBack"><svg class="ic" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg> Back</button>
       <h2>Admin Panel</h2>
-      <p class="sub">Create login codes for the people you want to add.</p>
+      <p class="sub">Create Dhun IDs for the people you want to add.</p>
       <div class="glass card">
-        <h3 class="card-h">Create a new code</h3>
+        <h3 class="card-h">Create a new Dhun ID</h3>
         <label class="fld"><span>Person's name</span><input id="newCodeName" placeholder="e.g. Rahul"></label>
-        <label class="fld"><span>Code (leave blank = auto-generate)</span><input id="newCodeValue" inputmode="numeric" maxlength="10" placeholder="10-digit code"></label>
-        <button class="btn-accent" id="btnCreateCode">Create Code</button>
+        <label class="fld"><span>Dhun ID (leave blank = auto-generate)</span><input id="newCodeValue" inputmode="numeric" maxlength="10" placeholder="10-digit Dhun ID"></label>
+        <button class="btn-accent" id="btnCreateCode">Create Dhun ID</button>
         <p class="ok" id="createMsg"></p>
       </div>
-      <h3 class="sec-h">All codes</h3>
+      <h3 class="sec-h">All Dhun IDs</h3>
       <div id="codeList"></div>
     </div>
   </main>
@@ -197,9 +209,6 @@
       <button id="plRepeat" class="icon-btn toggle"><svg class="ic" viewBox="0 0 24 24"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg><span class="rep1 hidden">1</span></button>
     </div>
     <div class="pl-extra">
-      <svg class="ic" viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
-      <input type="range" id="plVol" min="0" max="100" value="90">
-      <svg class="ic" viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4z"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
       <button id="plAddTo" class="btn-glass small">+ Playlist</button>
     </div>
     <div id="queueBox" class="glass hidden">
@@ -218,6 +227,6 @@
 
 <script src="assets/js/config.js?v=1"></script>
 <script src="assets/js/api.js?v=3"></script>
-<script src="assets/js/app.js?v=3"></script>
+<script src="assets/js/app.js?v=4"></script>
 </body>
 </html>

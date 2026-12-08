@@ -62,8 +62,8 @@
       var codes = Store._codes();
       var rec = null;
       codes.forEach(function (c) { if (c.code === code) rec = c; });
-      if (!rec) return Promise.resolve({ ok: false, error: 'Invalid code. Please check and try again.' });
-      if (!rec.active) return Promise.resolve({ ok: false, error: 'This code has been deactivated by the admin.' });
+      if (!rec) return Promise.resolve({ ok: false, error: 'Invalid Dhun ID. Please check and try again.' });
+      if (!rec.active) return Promise.resolve({ ok: false, error: 'This Dhun ID has been deactivated by the admin.' });
       rec.sessionId = rid(20); rec.device = deviceName(); rec.lastLogin = Date.now();
       Store._saveCodes(codes);
       return Promise.resolve({ ok: true, name: rec.name, role: rec.role, sessionId: rec.sessionId });
@@ -81,6 +81,13 @@
       Store._saveCodes(codes);
       return Promise.resolve({ ok: true });
     },
+    rename: function (code, sessionId, name) {
+      if (!DEMO) return Store._call('rename', { code: code, sessionId: sessionId, name: name }).catch(function () { return { ok: true }; });
+      var codes = Store._codes();
+      codes.forEach(function (c) { if (c.code === code) c.name = name; });
+      Store._saveCodes(codes);
+      return Promise.resolve({ ok: true });
+    },
     listCodes: function (code, sessionId) {
       if (!DEMO) return Store._call('adminList', { code: code, sessionId: sessionId });
       return Promise.resolve({ ok: true, codes: Store._codes() });
@@ -89,7 +96,7 @@
       if (!DEMO) return Store._call('adminCreate', { code: code, sessionId: sessionId, name: name, newCode: newCode });
       var codes = Store._codes();
       var exists = codes.some(function (c) { return c.code === newCode; });
-      if (exists) return Promise.resolve({ ok: false, error: 'This code already exists.' });
+      if (exists) return Promise.resolve({ ok: false, error: 'This Dhun ID already exists.' });
       codes.push({ code: newCode, name: name || 'User', role: 'user', active: true, sessionId: '', device: '', createdAt: Date.now(), lastLogin: 0 });
       Store._saveCodes(codes);
       return Promise.resolve({ ok: true });
@@ -123,8 +130,11 @@
     var all = {};
     try { all = JSON.parse(localStorage.getItem('dhun_data') || '{}'); } catch (e) { }
     if (!session) return { liked: [], playlists: [], recent: [] };
-    if (!all[session.code]) all[session.code] = { liked: [], playlists: [], recent: [] };
-    return all[session.code];
+    if (!all[session.code]) all[session.code] = { liked: [], playlists: [], recent: [], stats: { listened: 0, plays: {} } };
+    var d0 = all[session.code];
+    if (!d0.stats) d0.stats = { listened: 0, plays: {} };
+    if (!d0.stats.plays) d0.stats.plays = {};
+    return d0;
   }
   function saveUserData(d) {
     var all = {};
@@ -211,7 +221,7 @@
     $('#view-app').classList.add('hidden');
     $('#player').classList.add('hidden');
     $('#view-login').classList.remove('hidden');
-    showModal('<h3>Logged out</h3><p style="font-weight:600;color:var(--ink2);line-height:1.55">This code was used to log in on another device, so this device has been logged out.<br><br>One code works on only one device at a time.</p><br><button class="btn-accent" onclick="document.getElementById(\'modal\').classList.add(\'hidden\')">OK</button>');
+    showModal('<h3>Logged out</h3><p style="font-weight:600;color:var(--ink2);line-height:1.55">This Dhun ID was used to log in on another device, so this device has been logged out.<br><br>One Dhun ID works on only one device at a time.</p><br><button class="btn-accent" onclick="document.getElementById(\'modal\').classList.add(\'hidden\')">OK</button>');
   }
   function doLogout() {
     if (session) Store.logout(session.code, session.sessionId);
@@ -239,7 +249,7 @@
   $$('.nav-btn').forEach(function (b) {
     b.addEventListener('click', function () { showPage(b.getAttribute('data-nav')); });
   });
-  $('#btnProfileTop').addEventListener('click', function () { showPage('profile'); });
+  $('#btnLikedTop').addEventListener('click', function () { openPlaylist('liked'); });
   $('#btnAdminTop').addEventListener('click', function () { showPage('admin'); });
   $('#adminBack').addEventListener('click', function () { showPage('profile'); });
   $('#plBack').addEventListener('click', function () { showPage('library'); });
@@ -250,6 +260,8 @@
     var isAdmin = session && session.role === 'admin';
     $('#btnAdminTop').classList.toggle('hidden', !isAdmin);
     $('#menuAdmin').classList.toggle('hidden', !isAdmin);
+    $('#menuBackend').classList.toggle('hidden', !isAdmin);
+    $('#menuInstance').classList.toggle('hidden', !isAdmin);
     var hr = new Date().getHours();
     $('#greeting').textContent = (hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening') + ', ' + (session ? session.name : '');
     startHeartbeat();
@@ -317,6 +329,19 @@
       var rc = $('#recentShelf'); rc.setAttribute('data-source', 'Recently played');
       renderShelf(rc, d.recent.slice(0, 12));
       renderList($('#recentList'), d.recent.slice(0, 10));
+    }
+    var taste = tasteArtists();
+    if (taste.length) {
+      var label = taste[0].replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+      var mr = $('#madeRow'); mr.classList.remove('hidden');
+      mr.querySelector('h3').textContent = 'Made for you · ' + label;
+      var ms = $('#madeShelf'); ms.setAttribute('data-source', 'Made for you');
+      DhunAPI.search(taste[0] + ' songs', 'music_songs').then(function (list) {
+        var seen = {};
+        (d.recent || []).forEach(function (t) { seen[t.id] = 1; });
+        var fresh = list.filter(function (t) { return !seen[t.id]; });
+        renderShelf(ms, (fresh.length ? fresh : list).slice(0, 12));
+      }).catch(function () { mr.classList.add('hidden'); });
     }
     if (homeLoaded) return;
     homeLoaded = true;
@@ -471,13 +496,38 @@
   $('#modal').addEventListener('click', function (e) { if (e.target === e.currentTarget) hideModal(); });
 
   /* ================= Profile ================= */
+  function fmtListen(sec) {
+    sec = Math.floor(sec || 0);
+    var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
+    if (h > 0) return h + ' h ' + m + ' min';
+    if (m > 0) return m + ' min';
+    return sec + ' sec';
+  }
   function renderProfile() {
     if (!session) return;
     $('#profName').textContent = session.name + (session.role === 'admin' ? ' (Admin)' : '');
-    $('#profCode').textContent = 'Code: ' + session.code.slice(0, 3) + '••••' + session.code.slice(-2);
+    $('#profCode').textContent = 'Dhun ID: ' + session.code.slice(0, 3) + '••••' + session.code.slice(-2);
     $('#profDevice').textContent = 'Device: ' + deviceName();
+    $('#profListen').textContent = fmtListen(userData().stats.listened);
     $('#instName').textContent = DhunAPI.instanceName();
   }
+  $('#btnEditName').addEventListener('click', function () {
+    if (!session) return;
+    showModal('<h3>Edit name</h3><label class="fld"><span>Your name</span><input id="editNameInput" maxlength="40" value="' + esc(session.name) + '"></label><button class="btn-accent" id="saveNameBtn">Save</button>');
+    $('#saveNameBtn').addEventListener('click', function () {
+      var name = $('#editNameInput').value.trim();
+      if (!name) { toast('Name cannot be empty'); return; }
+      Store.rename(session.code, session.sessionId, name).then(function () {
+        session.name = name;
+        localStorage.setItem('dhun_session', JSON.stringify(session));
+        hideModal();
+        renderProfile();
+        var hr = new Date().getHours();
+        $('#greeting').textContent = (hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening') + ', ' + session.name;
+        toast('Name updated');
+      });
+    });
+  });
   $('#menuAdmin').addEventListener('click', function () { showPage('admin'); });
   $('#menuLogout').addEventListener('click', doLogout);
   $('#menuInstance').addEventListener('click', function () {
@@ -487,7 +537,7 @@
   });
   $('#menuBackend').addEventListener('click', function () {
     var status = DEMO
-      ? '<p style="font-weight:600;color:var(--ink2);line-height:1.55">Currently in <b>TRIAL / DEMO mode</b>: codes and sessions are stored only on this device, so the one-device rule works per device/browser for testing the full flow.<br><br>For real multi-device enforcement, deploy the free Apps Script backend from the <b>backend</b> folder of this repo (2-minute setup, same as StuDy) and paste its URL below.</p>'
+      ? '<p style="font-weight:600;color:var(--ink2);line-height:1.55">Currently in <b>TRIAL / DEMO mode</b>: Dhun IDs and sessions are stored only on this device, so the one-device rule works per device/browser for testing the full flow.<br><br>For real multi-device enforcement, deploy the free Apps Script backend from the <b>backend</b> folder of this repo (2-minute setup, same as StuDy) and paste its URL below.</p>'
       : '<p style="font-weight:600;color:var(--ink2)">Connected to your backend:<br><b style="word-break:break-all">' + esc(BACKEND) + '</b></p>';
     showModal('<h3>Backend Connection</h3>' + status + '<br><label class="fld"><span>Backend URL (Apps Script Web App)</span><input id="beUrl" placeholder="https://script.google.com/macros/s/…" value="' + esc(BACKEND) + '"></label><button class="btn-accent" id="beSave">Save &amp; Reload</button>');
     $('#beSave').addEventListener('click', function () {
@@ -522,7 +572,8 @@
         if (s.thumb) { Player.current.thumb = s.thumb; }
         audio.src = s.audio;
         audio.play().catch(function () { });
-        Player.related = regList(s.related || []);
+        notePlay(Player.current);
+        Player.related = tasteSort(regList(s.related || []), Player.current);
         renderQueue();
         updatePlayerUI();
         pushRecent(Player.current);
@@ -626,9 +677,52 @@
     renderList(rl, Player.related.slice(0, 10));
   }
 
+  /* ============ Taste: playback adapts to what the user plays & likes ============ */
+  function notePlay(t) {
+    if (!session || !t) return;
+    var d = userData();
+    var p = d.stats.plays[t.id] || { c: 0, a: t.artist || '', t: t.title || '' };
+    p.c++; p.a = t.artist || p.a; p.t = t.title || p.t;
+    d.stats.plays[t.id] = p;
+    saveUserData(d);
+  }
+  function artistKey(a) { return String(a || '').toLowerCase().split('•')[0].split(',')[0].trim(); }
+  function tasteArtists() {
+    if (!session) return [];
+    var d = userData(), w = {};
+    function add(a, n) { var k = artistKey(a); if (k && k.length > 2) w[k] = (w[k] || 0) + n; }
+    d.liked.forEach(function (t) { add(t.artist, 3); });
+    (d.recent || []).forEach(function (t) { add(t.artist, 1); });
+    Object.keys(d.stats.plays).forEach(function (id) { var p = d.stats.plays[id]; add(p.a, (p.c || 1) * 2); });
+    return Object.keys(w).sort(function (a, b) { return w[b] - w[a]; });
+  }
+  function tasteSort(list, current) {
+    if (!current) return list;
+    var mine = tasteArtists().slice(0, 3);
+    var cur = artistKey(current.artist);
+    return list.slice().sort(function (a, b) {
+      function sc(t) {
+        var k = artistKey(t.artist), s = 0;
+        if (k && k === cur) s += 3;
+        if (mine.indexOf(k) >= 0) s += 1;
+        return s;
+      }
+      return sc(b) - sc(a);
+    });
+  }
+
   audio.addEventListener('play', updatePlayButtons);
   audio.addEventListener('pause', updatePlayButtons);
   audio.addEventListener('ended', function () { Player.next(true); });
+  var lastT = 0, listenBuf = 0;
+  function flushListen() {
+    if (!session || listenBuf < 1) { listenBuf = 0; return; }
+    var d = userData();
+    d.stats.listened = (d.stats.listened || 0) + listenBuf;
+    listenBuf = 0;
+    saveUserData(d);
+    if (!$('#page-profile').classList.contains('hidden')) $('#profListen').textContent = fmtListen(d.stats.listened);
+  }
   audio.addEventListener('timeupdate', function () {
     if (audio.duration) {
       var p = audio.currentTime / audio.duration;
@@ -637,13 +731,16 @@
       $('#plCur').textContent = fmt(audio.currentTime);
       $('#plDur').textContent = fmt(audio.duration);
     }
+    if (!audio.paused && lastT) {
+      var delta = audio.currentTime - lastT;
+      if (delta > 0 && delta < 2.5) { listenBuf += delta; if (listenBuf >= 15) flushListen(); }
+    }
+    lastT = audio.currentTime;
   });
+  audio.addEventListener('pause', function () { flushListen(); lastT = 0; });
+  audio.addEventListener('seeked', function () { lastT = audio.currentTime; });
   $('#plSeek').addEventListener('input', function () {
     if (audio.duration) { audio.currentTime = (this.value / 1000) * audio.duration; $('#plCur').textContent = fmt(audio.currentTime); }
-  });
-  $('#plVol').addEventListener('input', function () {
-    audio.volume = this.value / 100;
-    localStorage.setItem('dhun_vol', this.value);
   });
   function togglePlay() { if (audio.paused) audio.play().catch(function () { }); else audio.pause(); }
   $('#mpPlay').addEventListener('click', function (e) { e.stopPropagation(); togglePlay(); });
@@ -676,7 +773,7 @@
   function renderAdmin() {
     if (!session || session.role !== 'admin') return;
     Store.listCodes(session.code, session.sessionId).then(function (res) {
-      if (!res.ok) { $('#codeList').innerHTML = '<p class="empty">Could not load codes.</p>'; return; }
+      if (!res.ok) { $('#codeList').innerHTML = '<p class="empty">Could not load Dhun IDs.</p>'; return; }
       $('#codeList').innerHTML = res.codes.map(function (c) {
         var when = c.lastLogin ? new Date(c.lastLogin).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'never';
         return '<div class="glass code-card">' +
@@ -695,7 +792,7 @@
       $$('#codeList [data-act]').forEach(function (b) {
         b.addEventListener('click', function () {
           var act = b.getAttribute('data-act'), target = b.getAttribute('data-code');
-          if (act === 'delete' && !confirm('Delete code ' + target + ' permanently?')) return;
+          if (act === 'delete' && !confirm('Delete Dhun ID ' + target + ' permanently?')) return;
           var p = act === 'revoke' ? Store.setActive(session.code, session.sessionId, target, false)
             : act === 'activate' ? Store.setActive(session.code, session.sessionId, target, true)
             : act === 'kick' ? Store.kick(session.code, session.sessionId, target)
@@ -708,22 +805,21 @@
   $('#btnCreateCode').addEventListener('click', function () {
     var name = $('#newCodeName').value.trim();
     var val = $('#newCodeValue').value.trim();
-    if (val && !/^\d{10}$/.test(val)) { $('#createMsg').textContent = ''; toast('Code must be exactly 10 digits'); return; }
+    if (val && !/^\d{10}$/.test(val)) { $('#createMsg').textContent = ''; toast('Dhun ID must be exactly 10 digits'); return; }
     if (!val) { val = ''; while (!val || val === '9000000001') { val = String(Math.floor(1000000000 + Math.random() * 9000000000)); } }
     Store.createCode(session.code, session.sessionId, name, val).then(function (res) {
-      if (!res.ok) { toast(res.error || 'Could not create code'); return; }
+      if (!res.ok) { toast(res.error || 'Could not create Dhun ID'); return; }
       $('#newCodeName').value = ''; $('#newCodeValue').value = '';
-      $('#createMsg').textContent = 'Code created for ' + (name || 'User') + ': ' + val + ' — share it with them.';
+      $('#createMsg').textContent = 'Dhun ID created for ' + (name || 'User') + ': ' + val + ' — share it with them.';
       renderAdmin();
     });
   });
 
   /* ================= Init ================= */
   function init() {
-    var vol = localStorage.getItem('dhun_vol');
-    if (vol !== null) { audio.volume = vol / 100; $('#plVol').value = vol; } else audio.volume = 0.9;
+    audio.volume = 1;
     $('#demoNote').innerHTML = DEMO
-      ? 'TRIAL DEMO — try the codes:<br><b>Admin:</b> 9000000001 &nbsp;·&nbsp; <b>User:</b> 9000000002<br><span style="font-size:11px">Demo codes are stored on this device only.</span>'
+      ? 'TRIAL DEMO — try these Dhun IDs:<br><b>Admin:</b> 9000000001 &nbsp;·&nbsp; <b>User:</b> 9000000002<br><span style="font-size:11px">Demo Dhun IDs are stored on this device only.</span>'
       : 'Connected to your private backend.';
     renderBoxes();
     if (session && session.code && session.sessionId) {
@@ -745,5 +841,18 @@
       navigator.serviceWorker.register('sw.js').catch(function () { });
     }
   }
+
+  /* App-like behaviour: frosted top bar on scroll, no zoom, no long-press copy */
+  window.addEventListener('scroll', function () {
+    var tb = document.querySelector('.topbar');
+    if (tb) tb.classList.toggle('scrolled', window.scrollY > 6);
+  }, { passive: true });
+  document.addEventListener('contextmenu', function (e) {
+    var tag = (e.target && e.target.tagName) || '';
+    if (tag !== 'INPUT' && tag !== 'TEXTAREA') e.preventDefault();
+  });
+  document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
+  document.addEventListener('dblclick', function (e) { e.preventDefault(); }, { passive: false });
+
   init();
 })();
