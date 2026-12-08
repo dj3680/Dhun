@@ -1,16 +1,18 @@
-// Dhun music API — talks to public Piped instances (YouTube front-end APIs).
-// Search + audio streams come from YouTube via these instances, with automatic
-// failover if one is down. No API key, no cost.
+// Dhun music API — two engines with automatic failover.
+//  1) Piped instances: full YouTube catalogue (search + streams), no API key.
+//  2) JioSaavn unofficial API: used to resolve playback when a Piped
+//     instance cannot extract the YouTube stream (happens whenever YouTube
+//     changes something). Its CDN audio plays directly in the browser.
 (function () {
   var INSTANCES = [
+    'https://api.piped.private.coffee',
+    'https://pipedapi.ducks.party',
     'https://pipedapi.kavin.rocks',
     'https://pipedapi.adminforge.de',
     'https://pipedapi.reallyaweso.me',
-    'https://api.piped.private.coffee',
-    'https://pipedapi.leptons.xyz',
-    'https://pipedapi-libre.kavin.rocks',
-    'https://pipedapi.dmatik.dev'
+    'https://pipedapi.leptons.xyz'
   ];
+  var SAAVN = 'https://saavn.sumit.co/api';
   var current = localStorage.getItem('dhun_instance') || '';
 
   function fetchT(url, ms) {
@@ -57,6 +59,42 @@
     return out;
   }
 
+  /* ---- JioSaavn fallback resolver ---- */
+  function cleanTitle(t) {
+    return String(t || '')
+      .replace(/\(.*?\)|\[.*?\]/g, ' ')
+      .replace(/official\s*(music\s*)?video|official\s*audio|lyrical|lyrics|full\s*video|video\s*song|hd\s*video/gi, ' ')
+      .replace(/[|•·\-–—]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+  function scoreMatch(want, got) {
+    var w = cleanTitle(want).toLowerCase().split(' ').filter(function (x) { return x.length > 2; });
+    var g = String(got || '').toLowerCase();
+    if (!w.length) return 0;
+    var hit = 0;
+    w.forEach(function (word) { if (g.indexOf(word) >= 0) hit++; });
+    return hit / w.length;
+  }
+  function saavnResolve(track) {
+    var q = cleanTitle(track.title) || track.title;
+    return fetchT(SAAVN + '/search/songs?query=' + encodeURIComponent(q) + '&limit=5', 9000)
+      .then(function (d) {
+        var results = (d && d.data && d.data.results) || [];
+        var best = null, bestScore = 0;
+        results.forEach(function (r) {
+          var s = scoreMatch(track.title, r.name);
+          if (s > bestScore) { bestScore = s; best = r; }
+        });
+        if (!best || bestScore < 0.34 || !best.downloadUrl || !best.downloadUrl.length) return null;
+        var urls = best.downloadUrl.slice().sort(function (a, b) {
+          return (parseInt(b.quality, 10) || 0) - (parseInt(a.quality, 10) || 0);
+        });
+        return urls[0].url;
+      })
+      .catch(function () { return null; });
+  }
+
   window.DhunAPI = {
     instanceName: function () { return current ? current.replace('https://', '') : 'auto'; },
     search: function (q, filter) {
@@ -66,15 +104,28 @@
     trending: function () {
       return api('/trending?region=IN').then(function (d) { return normList(d); });
     },
-    streams: function (id) {
-      return api('/streams/' + encodeURIComponent(id)).then(function (d) {
+    // Accepts a track object {id, title, artist} (or a bare id string).
+    streams: function (track) {
+      if (typeof track === 'string') track = { id: track, title: '', artist: '' };
+      return api('/streams/' + encodeURIComponent(track.id)).then(function (d) {
         var audios = (d.audioStreams || []).slice().sort(function (a, b) { return (b.bitrate || 0) - (a.bitrate || 0); });
-        return {
+        var base = {
           audio: audios.length ? audios[0].url : null,
-          audios: audios,
           related: normList(d.relatedStreams),
           title: d.title, artist: d.uploader, thumb: d.thumbnailUrl, duration: d.duration
         };
+        if (base.audio) return base;
+        // Piped could not extract audio — resolve the same song via Saavn.
+        return saavnResolve(track).then(function (url) {
+          base.audio = url;
+          base.via = url ? 'saavn' : null;
+          return base;
+        });
+      }).catch(function () {
+        // Piped entirely down for this song — Saavn only.
+        return saavnResolve(track).then(function (url) {
+          return { audio: url, related: [], title: track.title, artist: track.artist, thumb: track.thumb, duration: track.duration, via: url ? 'saavn' : null };
+        });
       });
     },
     playlist: function (id) {

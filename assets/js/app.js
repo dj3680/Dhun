@@ -502,7 +502,7 @@
       Player.loading = true;
       updatePlayerUI();
       openMini();
-      DhunAPI.streams(track.id).then(function (s) {
+      DhunAPI.streams(track).then(function (s) {
         Player.loading = false;
         if (!s.audio) { toast('Could not load this song. Trying next…'); return Player.next(true); }
         if (s.title) { Player.current.title = s.title; }
