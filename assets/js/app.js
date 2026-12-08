@@ -23,6 +23,18 @@
     clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.classList.add('hidden'); }, ms || 2600);
   }
 
+  /* Inline SVG line icons (no emojis anywhere in Dhun — standing rule). */
+  var P_HEART = 'M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z';
+  var ICONS = {
+    heart: '<svg class="ic" viewBox="0 0 24 24"><path d="' + P_HEART + '"/></svg>',
+    play: '<svg class="ic fill" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg>',
+    pause: '<svg class="ic fill" viewBox="0 0 24 24"><rect x="6.6" y="5" width="3.6" height="14" rx="1.2"/><rect x="13.8" y="5" width="3.6" height="14" rx="1.2"/></svg>',
+    plus: '<svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+    x: '<svg class="ic" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>',
+    music: '<svg class="ic" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>',
+    chevR: '<svg class="ic" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>'
+  };
+
   /* ================= Store: codes + sessions =================
      Demo mode: everything in localStorage on this device.
      Backend mode: same actions sent to the Apps Script Web App. */
@@ -164,7 +176,7 @@
       localStorage.setItem('dhun_session', JSON.stringify(session));
       entered = ''; renderBoxes();
       enterApp();
-      toast('Welcome, ' + res.name + ' 🎵');
+      toast('Welcome, ' + res.name);
     }).catch(function () {
       btn.textContent = 'Login'; btn.disabled = false;
       $('#loginError').textContent = 'Network problem. Please try again.';
@@ -239,7 +251,7 @@
     $('#btnAdminTop').classList.toggle('hidden', !isAdmin);
     $('#menuAdmin').classList.toggle('hidden', !isAdmin);
     var hr = new Date().getHours();
-    $('#greeting').textContent = (hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening') + ', ' + (session ? session.name : '') + ' 👋';
+    $('#greeting').textContent = (hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening') + ', ' + (session ? session.name : '');
     startHeartbeat();
     checkSession();
     showPage('home');
@@ -258,8 +270,8 @@
       '<div class="tt"><b>' + esc(t.title) + '</b><small>' + esc(t.artist || 'YouTube') + '</small></div>' +
       (t.duration ? '<span class="dur">' + fmt(t.duration) + '</span>' : '') +
       '<span class="row-act">' +
-      '<button class="icon-btn" data-like="' + t.id + '">' + (liked ? '💜' : '🤍') + '</button>' +
-      (opts.removeFrom ? '<button class="icon-btn" data-remove="' + t.id + '">✕</button>' : '<button class="icon-btn" data-addto="' + t.id + '">＋</button>') +
+      '<button class="icon-btn' + (liked ? ' liked' : '') + '" data-like="' + t.id + '">' + ICONS.heart + '</button>' +
+      (opts.removeFrom ? '<button class="icon-btn" data-remove="' + t.id + '">' + ICONS.x + '</button>' : '<button class="icon-btn" data-addto="' + t.id + '">' + ICONS.plus + '</button>') +
       '</span></div>';
   }
   function shelfHTML(t) {
@@ -353,7 +365,7 @@
     var pl = $('#playlistList');
     if (!d.playlists.length) pl.innerHTML = '<p class="empty">No playlists yet. Create one!</p>';
     else pl.innerHTML = d.playlists.map(function (p) {
-      return '<div class="glass lib-card" data-openpl="' + p.id + '" style="margin-bottom:10px"><div class="lib-ic" style="background:linear-gradient(145deg,#ffb35e,#ff7a3d)">🎶</div><div><b>' + esc(p.name) + '</b><small>' + p.tracks.length + ' songs</small></div><span class="chev">›</span></div>';
+      return '<div class="glass lib-card" data-openpl="' + p.id + '" style="margin-bottom:10px"><div class="lib-ic" style="background:linear-gradient(145deg,#ffb35e,#ff7a3d)">' + ICONS.music + '</div><div><b>' + esc(p.name) + '</b><small>' + p.tracks.length + ' songs</small></div><span class="chev">' + ICONS.chevR + '</span></div>';
     }).join('');
     Array.prototype.forEach.call(pl.querySelectorAll('[data-openpl]'), function (n) {
       n.addEventListener('click', function () { openPlaylist('playlist', n.getAttribute('data-openpl')); });
@@ -366,7 +378,7 @@
     listCtx = { type: type, id: id };
     var d = userData();
     var tracks, title, sub;
-    if (type === 'liked') { tracks = d.liked; title = '💜 Liked Songs'; sub = tracks.length + ' songs'; $('#plDelete').classList.add('hidden'); }
+    if (type === 'liked') { tracks = d.liked; title = 'Liked Songs'; sub = tracks.length + ' songs'; $('#plDelete').classList.add('hidden'); }
     else {
       var p = d.playlists.filter(function (x) { return x.id === id; })[0];
       if (!p) return;
@@ -406,7 +418,7 @@
       var name = $('#npName').value.trim(); if (!name) return;
       var d = userData();
       d.playlists.push({ id: rid(8), name: name, tracks: [] });
-      saveUserData(d); hideModal(); renderLibrary(); toast('Playlist created 🎶');
+      saveUserData(d); hideModal(); renderLibrary(); toast('Playlist created');
     });
   });
 
@@ -416,7 +428,7 @@
     var i = -1;
     d.liked.forEach(function (x, ix) { if (x.id === tid) i = ix; });
     if (i >= 0) { d.liked.splice(i, 1); toast('Removed from Liked Songs'); }
-    else { d.liked.unshift(t); toast('Added to Liked Songs 💜'); }
+    else { d.liked.unshift(t); toast('Added to Liked Songs'); }
     saveUserData(d);
     refreshLikeIcons();
     if (currentPage === 'library') renderLibrary();
@@ -425,27 +437,27 @@
     var d = userData();
     $$('[data-like]').forEach(function (b) {
       var on = d.liked.some(function (x) { return x.id === b.getAttribute('data-like'); });
-      b.textContent = on ? '💜' : '🤍';
+      b.classList.toggle('liked', on);
     });
     if (Player.current) {
       var on2 = d.liked.some(function (x) { return x.id === Player.current.id; });
-      $('#mpLike').textContent = on2 ? '💜' : '🤍';
-      $('#plLike').textContent = on2 ? '💜' : '🤍';
+      $('#mpLike').classList.toggle('liked', on2);
+      $('#plLike').classList.toggle('liked', on2);
     }
   }
   function openPlaylistPicker(tid) {
     var t = trackReg[tid]; if (!t) return;
     var d = userData();
     var rows = d.playlists.map(function (p) {
-      return '<button class="menu-row" data-pick="' + p.id + '"><span>🎶</span> ' + esc(p.name) + ' <i>' + p.tracks.length + '</i></button>';
+      return '<button class="menu-row" data-pick="' + p.id + '"><span class="mr-ic">' + ICONS.music + '</span> ' + esc(p.name) + ' <i>' + p.tracks.length + '</i></button>';
     }).join('') || '<p class="empty">No playlists yet.</p>';
-    showModal('<h3>Add to playlist</h3>' + rows + '<button class="menu-row" id="pickNew"><span>＋</span> New playlist</button>');
+    showModal('<h3>Add to playlist</h3>' + rows + '<button class="menu-row" id="pickNew"><span class="mr-ic">' + ICONS.plus + '</span> New playlist</button>');
     $$('#modalCard [data-pick]').forEach(function (b) {
       b.addEventListener('click', function () {
         var dd = userData();
         var p = dd.playlists.filter(function (x) { return x.id === b.getAttribute('data-pick'); })[0];
         if (p && !p.tracks.some(function (x) { return x.id === tid; })) { p.tracks.push(t); saveUserData(dd); }
-        hideModal(); toast('Added to ' + (p ? p.name : 'playlist') + ' 🎶');
+        hideModal(); toast('Added to ' + (p ? p.name : 'playlist'));
       });
     });
     $('#pickNew').addEventListener('click', function () {
@@ -561,9 +573,9 @@
   function openMini() { $('#miniPlayer').classList.remove('hidden'); }
   function restoreMini() { if (Player.current) openMini(); }
   function updatePlayButtons() {
-    var ic = audio.paused ? '▶' : '⏸';
-    $('#mpPlay').textContent = ic;
-    $('#plPlay').textContent = ic;
+    var ic = audio.paused ? ICONS.play : ICONS.pause;
+    $('#mpPlay').innerHTML = ic;
+    $('#plPlay').innerHTML = ic;
   }
   function updatePlayerUI() {
     var t = Player.current; if (!t) return;
@@ -571,7 +583,7 @@
     $('#plArt').src = t.thumb; $('#plTitle2').textContent = t.title; $('#plArtist2').textContent = t.artist || '';
     $('#plSource').textContent = Player.source;
     $('#playerBg').style.backgroundImage = 'url(' + t.thumb + ')';
-    document.title = '▶ ' + t.title + ' · Dhun';
+    document.title = t.title + ' · Dhun';
     refreshLikeIcons();
     highlightPlaying();
     if ('mediaSession' in navigator) {
@@ -650,7 +662,7 @@
   $('#plRepeat').addEventListener('click', function () {
     Player.repeat = (Player.repeat + 1) % 3;
     this.classList.toggle('on', Player.repeat > 0);
-    this.textContent = Player.repeat === 2 ? '🔂' : '🔁';
+    this.querySelector('.rep1').classList.toggle('hidden', Player.repeat !== 2);
     toast(Player.repeat === 0 ? 'Repeat OFF' : Player.repeat === 1 ? 'Repeat ALL' : 'Repeat ONE');
   });
   $('#miniPlayer').addEventListener('click', function () { $('#player').classList.remove('hidden'); });
@@ -672,7 +684,7 @@
           (c.role === 'admin' ? '<span class="badge adm">ADMIN</span>' : '') +
           '<span class="badge ' + (c.active ? '' : 'off') + '">' + (c.active ? 'ACTIVE' : 'REVOKED') + '</span></div>' +
           '<span class="cc-code">' + esc(c.code) + '</span>' +
-          '<small>' + (c.sessionId ? '📱 Logged in on: ' + esc(c.device || 'a device') : '⚪ Not logged in anywhere') + ' · Last login: ' + when + '</small>' +
+          '<small>' + (c.sessionId ? '<span class="dot on"></span>Logged in on: ' + esc(c.device || 'a device') : '<span class="dot"></span>Not logged in anywhere') + ' · Last login: ' + when + '</small>' +
           (c.role !== 'admin' ? '<div class="cc-actions">' +
             (c.active ? '<button data-act="revoke" data-code="' + c.code + '">Revoke</button>' : '<button data-act="activate" data-code="' + c.code + '">Activate</button>') +
             (c.sessionId ? '<button data-act="kick" data-code="' + c.code + '">Logout device</button>' : '') +
@@ -688,7 +700,7 @@
             : act === 'activate' ? Store.setActive(session.code, session.sessionId, target, true)
             : act === 'kick' ? Store.kick(session.code, session.sessionId, target)
             : Store.remove(session.code, session.sessionId, target);
-          p.then(function () { toast('Done ✅'); renderAdmin(); });
+          p.then(function () { toast('Done'); renderAdmin(); });
         });
       });
     });
@@ -701,7 +713,7 @@
     Store.createCode(session.code, session.sessionId, name, val).then(function (res) {
       if (!res.ok) { toast(res.error || 'Could not create code'); return; }
       $('#newCodeName').value = ''; $('#newCodeValue').value = '';
-      $('#createMsg').textContent = '✅ Code created for ' + (name || 'User') + ': ' + val + ' — share it with them.';
+      $('#createMsg').textContent = 'Code created for ' + (name || 'User') + ': ' + val + ' — share it with them.';
       renderAdmin();
     });
   });

@@ -256,3 +256,31 @@ main{padding:6px 18px 190px;max-width:760px;margin:0 auto}
   .login-card{padding:36px 34px 30px}
   .pl-controls{gap:22px}
 }
+
+/* ===== SVG line icons (no emojis — standing rule) ===== */
+.ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:0 0 auto;display:block}
+.ic.fill{fill:currentColor;stroke:none}
+.nav-btn .ic{width:22px;height:22px}
+.play-btn .ic{width:20px;height:20px}
+.play-btn.xl .ic{width:29px;height:29px}
+.icon-btn .ic{width:21px;height:21px}
+.icon-btn.big .ic{width:25px;height:25px}
+.avatar-btn .ic{width:21px;height:21px;margin:auto}
+.avatar-big .ic{width:32px;height:32px}
+.lib-ic .ic{color:#fff;width:25px;height:25px}
+.chip .ic{width:15px;height:15px;display:inline-block;vertical-align:-2px}
+.menu-row>.ic{width:20px;height:20px}
+.menu-row i .ic{width:16px;height:16px}
+.mr-ic{display:inline-flex}
+.mr-ic .ic{width:19px;height:19px}
+.back-btn .ic{width:16px;height:16px;display:inline-block;vertical-align:-3px}
+.searchbar>.ic{color:var(--ink2)}
+.pl-extra>.ic{color:var(--ink2);width:19px;height:19px}
+.keypad .fn .ic{width:22px;height:22px;margin:auto}
+.btn-accent .ic{width:16px;height:16px;display:inline-block;vertical-align:-3px}
+.chev .ic{width:20px;height:20px}
+.icon-btn.liked .ic{fill:#7c4dff;stroke:#7c4dff}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#b9b7c4;margin-right:6px;vertical-align:1px}
+.dot.on{background:#1d9e62}
+#plRepeat{position:relative}
+.rep1{position:absolute;top:1px;right:1px;font-size:9px;font-weight:900;background:var(--accent);color:#fff;border-radius:50%;width:14px;height:14px;display:flex;align-items:center;justify-content:center}
