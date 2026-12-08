@@ -18,6 +18,16 @@ passwords — you log in with a **unique 10-digit code number**.
   - Creating or deleting a code additionally asks for the **admin password**
     (checked in the app in trial mode, and on the server once the backend is
     connected).
+- **Restrict login to other devices.** A Profile toggle (ON by default).
+  While ON and the account is logged in on a device, the same Dhun ID cannot
+  be used to log in anywhere else — the other device is refused. Turning it
+  OFF on the current device allows switching devices (the normal
+  one-device-at-a-time rule then applies).
+- **Settings & data stay saved.** Name, Data Saver and Restrict choices,
+  liked songs, playlists, recently played, listening time and taste are kept
+  per Dhun ID — on the device, and on the account itself once the backend is
+  connected (synced to the `UserData` sheet tab), so they survive logout,
+  re-login and a change of phone.
 - **Library.** Liked songs, your own playlists, recently played — saved per code.
 - **Player.** Full player with queue, related songs (autoplay), shuffle,
   repeat, seek and volume — plus phone lock-screen controls.

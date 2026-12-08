@@ -43,8 +43,8 @@
       var raw = localStorage.getItem('dhun_codes');
       if (!raw) {
         var seed = [
-          { code: '9588293680', name: 'Dinesh', role: 'admin', active: true, sessionId: '', device: '', createdAt: Date.now(), lastLogin: 0 },
-          { code: '9000000002', name: 'Demo User', role: 'user', active: true, sessionId: '', device: '', createdAt: Date.now(), lastLogin: 0 }
+          { code: '9588293680', name: 'Dinesh', role: 'admin', active: true, locked: true, sessionId: '', device: '', createdAt: Date.now(), lastLogin: 0 },
+          { code: '9000000002', name: 'Demo User', role: 'user', active: true, locked: true, sessionId: '', device: '', createdAt: Date.now(), lastLogin: 0 }
         ];
         localStorage.setItem('dhun_codes', JSON.stringify(seed));
         return seed;
@@ -55,7 +55,7 @@
       var changed = false;
       var hasAdmin = list.some(function (c) { return c.code === window.DHUN_CONFIG.ADMIN_ID; });
       if (!hasAdmin) {
-        list.push({ code: window.DHUN_CONFIG.ADMIN_ID, name: 'Dinesh', role: 'admin', active: true, sessionId: '', device: '', createdAt: Date.now(), lastLogin: 0 });
+        list.push({ code: window.DHUN_CONFIG.ADMIN_ID, name: 'Dinesh', role: 'admin', active: true, locked: true, sessionId: '', device: '', createdAt: Date.now(), lastLogin: 0 });
         changed = true;
       }
       var before = list.length;
@@ -71,21 +71,42 @@
         .then(function (r) { return r.json(); });
     },
     login: function (code) {
-      if (!DEMO) return Store._call('login', { code: code, device: deviceName() });
+      if (!DEMO) {
+        var sv = null;
+        try { sv = JSON.parse(localStorage.getItem('dhun_session') || 'null'); } catch (e) { }
+        return Store._call('login', { code: code, device: deviceName(), sessionId: (sv && sv.code === code) ? sv.sessionId : '' });
+      }
       var codes = Store._codes();
       var rec = null;
       codes.forEach(function (c) { if (c.code === code) rec = c; });
       if (!rec) return Promise.resolve({ ok: false, error: 'Invalid Dhun ID. Please check and try again.' });
       if (!rec.active) return Promise.resolve({ ok: false, error: 'This Dhun ID has been deactivated by the admin.' });
+      var saved = null;
+      try { saved = JSON.parse(localStorage.getItem('dhun_session') || 'null'); } catch (e) { }
+      var sameDevice = !!(saved && saved.code === code && rec.sessionId && saved.sessionId === rec.sessionId);
+      if (rec.locked !== false && rec.sessionId && !sameDevice) {
+        return Promise.resolve({ ok: false, error: 'This Dhun ID is locked to another device. To log in here, first turn OFF "Restrict login to other devices" on that device.' });
+      }
       rec.sessionId = rid(20); rec.device = deviceName(); rec.lastLogin = Date.now();
       Store._saveCodes(codes);
-      return Promise.resolve({ ok: true, name: rec.name, role: rec.role, sessionId: rec.sessionId });
+      return Promise.resolve({ ok: true, name: rec.name, role: rec.role, sessionId: rec.sessionId, locked: rec.locked !== false });
     },
     validate: function (code, sessionId) {
       if (!DEMO) return Store._call('validate', { code: code, sessionId: sessionId });
       var rec = null;
       Store._codes().forEach(function (c) { if (c.code === code) rec = c; });
-      return Promise.resolve({ ok: !!(rec && rec.active && rec.sessionId && rec.sessionId === sessionId) });
+      return Promise.resolve({ ok: !!(rec && rec.active && rec.sessionId && rec.sessionId === sessionId), locked: rec ? rec.locked !== false : true });
+    },
+    setLocked: function (code, sessionId, locked) {
+      if (!DEMO) return Store._call('setLocked', { code: code, sessionId: sessionId, locked: locked });
+      var codes = Store._codes(); var done = false;
+      codes.forEach(function (c) { if (c.code === code && c.sessionId === sessionId) { c.locked = locked; done = true; } });
+      Store._saveCodes(codes);
+      return Promise.resolve({ ok: done });
+    },
+    getUserData: function (code, sessionId) {
+      if (!DEMO) return Store._call('getData', { code: code, sessionId: sessionId });
+      return Promise.resolve({ ok: true, data: null });
     },
     logout: function (code, sessionId) {
       if (!DEMO) return Store._call('logout', { code: code, sessionId: sessionId }).catch(function () { });
@@ -111,7 +132,7 @@
       var codes = Store._codes();
       var exists = codes.some(function (c) { return c.code === newCode; });
       if (exists) return Promise.resolve({ ok: false, error: 'This Dhun ID already exists.' });
-      codes.push({ code: newCode, name: name || 'User', role: 'user', active: true, sessionId: '', device: '', createdAt: Date.now(), lastLogin: 0 });
+      codes.push({ code: newCode, name: name || 'User', role: 'user', active: true, locked: true, sessionId: '', device: '', createdAt: Date.now(), lastLogin: 0 });
       Store._saveCodes(codes);
       return Promise.resolve({ ok: true });
     },
@@ -152,11 +173,21 @@
     if (!d0.prefs) d0.prefs = { dataSaver: false };
     return d0;
   }
+  var syncTimer = null;
   function saveUserData(d) {
     var all = {};
     try { all = JSON.parse(localStorage.getItem('dhun_data') || '{}'); } catch (e) { }
     all[session.code] = d;
     localStorage.setItem('dhun_data', JSON.stringify(all));
+    // Account copy: with the backend connected, every change is also saved
+    // against the Dhun ID on the server, so settings & data follow the account.
+    if (!DEMO && session) {
+      clearTimeout(syncTimer);
+      var snap = d;
+      syncTimer = setTimeout(function () {
+        Store._call('setData', { code: session.code, sessionId: session.sessionId, data: snap }).catch(function () { });
+      }, 700);
+    }
   }
   var trackReg = {};
   function reg(t) { if (t && t.id) trackReg[t.id] = t; return t; }
@@ -208,7 +239,7 @@
       setTimeout(function () {
         setLoginLoading(false);
         if (!res.ok) { $('#loginError').textContent = res.error || 'Login failed.'; return; }
-        session = { code: entered, sessionId: res.sessionId, name: res.name, role: res.role };
+        session = { code: entered, sessionId: res.sessionId, name: res.name, role: res.role, locked: res.locked === undefined ? true : !!res.locked };
         localStorage.setItem('dhun_session', JSON.stringify(session));
         entered = ''; renderBoxes();
         enterApp();
@@ -297,6 +328,25 @@
     showPage('home');
     loadHome();
     restoreMini();
+    if (!DEMO) {
+      // Restore the account copy of settings & data saved on the server.
+      Store.getUserData(session.code, session.sessionId).then(function (res) {
+        if (res && res.ok && res.data) {
+          var all = {};
+          try { all = JSON.parse(localStorage.getItem('dhun_data') || '{}'); } catch (e) { }
+          all[session.code] = res.data;
+          localStorage.setItem('dhun_data', JSON.stringify(all));
+          applyDataSaver(false);
+          loadHome();
+          renderLibrary();
+          renderProfile();
+          if (Player.current) updatePlayerUI();
+        } else if (res && res.ok) {
+          // First time on the backend: upload this device's data as the account copy.
+          Store._call('setData', { code: session.code, sessionId: session.sessionId, data: userData() }).catch(function () { });
+        }
+      }).catch(function () { });
+    }
   }
 
   /* ================= Track rows / shelves ================= */
@@ -578,6 +628,18 @@
     toast(this.checked ? 'Data Saver ON — images off, lower quality' : 'Data Saver OFF');
   });
 
+  /* ================= Restrict login to other devices ================= */
+  $('#lockToggle').addEventListener('change', function () {
+    var el = this, want = this.checked;
+    if (!session) { el.checked = !want; return; }
+    Store.setLocked(session.code, session.sessionId, want).then(function (res) {
+      if (!res || !res.ok) { el.checked = !want; toast('Could not update. Try again.'); return; }
+      session.locked = want;
+      localStorage.setItem('dhun_session', JSON.stringify(session));
+      toast(want ? 'Login restricted to this device' : 'Other devices can now log in with your Dhun ID');
+    }).catch(function () { el.checked = !want; toast('Could not update. Try again.'); });
+  });
+
   /* ================= Profile ================= */
   function fmtListen(sec) {
     sec = Math.floor(sec || 0);
@@ -592,6 +654,7 @@
     $('#profCode').textContent = 'Dhun ID: ' + session.code.slice(0, 3) + '••••' + session.code.slice(-2);
     $('#profDevice').textContent = 'Device: ' + deviceName();
     $('#profListen').textContent = fmtListen(userData().stats.listened);
+    var lt = $('#lockToggle'); if (lt) lt.checked = !session || session.locked !== false;
     $('#instName').textContent = DhunAPI.instanceName();
   }
   $('#btnEditName').addEventListener('click', function () {
@@ -1035,6 +1098,7 @@
             Store._codes().forEach(function (c) { if (c.code === session.code) rec = c; });
             if (rec) { session.name = rec.name; session.role = rec.role; }
           }
+          if (res.locked !== undefined) session.locked = !!res.locked;
           finishBoot(true);
         } else {
           session = null; localStorage.removeItem('dhun_session');

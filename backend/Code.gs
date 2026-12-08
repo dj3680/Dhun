@@ -1,7 +1,7 @@
 /*************************************************
  * Dhun — Backend (Google Apps Script)
  * One spreadsheet tab "Codes" with columns:
- *   code | name | role | active | sessionId | device | createdAt | lastLogin
+ *   code | name | role | active | sessionId | device | createdAt | lastLogin | locked
  *
  * Setup (2 minutes, same as StuDy):
  *  1. Create a Google Sheet, rename the first tab to: Codes
@@ -28,7 +28,7 @@ var ADMIN_PWD = '@9588293Dinesh';
 function sheet_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sh = ss.getSheetByName(TAB);
-  if (!sh) { sh = ss.insertSheet(TAB); sh.appendRow(['code', 'name', 'role', 'active', 'sessionId', 'device', 'createdAt', 'lastLogin']); }
+  if (!sh) { sh = ss.insertSheet(TAB); sh.appendRow(['code', 'name', 'role', 'active', 'sessionId', 'device', 'createdAt', 'lastLogin', 'locked']); }
   return sh;
 }
 function rows_() {
@@ -42,7 +42,8 @@ function rows_() {
       code: String(data[i][0]), name: String(data[i][1] || 'User'), role: String(data[i][2] || 'user'),
       active: data[i][3] === true || String(data[i][3]).toUpperCase() === 'TRUE',
       sessionId: String(data[i][4] || ''), device: String(data[i][5] || ''),
-      createdAt: Number(data[i][6] || 0), lastLogin: Number(data[i][7] || 0)
+      createdAt: Number(data[i][6] || 0), lastLogin: Number(data[i][7] || 0),
+      locked: (data[i][8] === undefined || data[i][8] === '') ? true : (data[i][8] === true || String(data[i][8]).toUpperCase() === 'TRUE')
     });
   }
   return out;
@@ -51,6 +52,12 @@ function find_(code) {
   var rs = rows_();
   for (var i = 0; i < rs.length; i++) if (rs[i].code === String(code)) return rs[i];
   return null;
+}
+function dataSheet_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName('UserData');
+  if (!sh) { sh = ss.insertSheet('UserData'); sh.appendRow(['code', 'data', 'updatedAt']); }
+  return sh;
 }
 function json_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
@@ -71,16 +78,58 @@ function doPost(e) {
       var rec = find_(body.code);
       if (!rec) return json_({ ok: false, error: 'Invalid code. Please check and try again.' });
       if (!rec.active) return json_({ ok: false, error: 'This code has been deactivated by the admin.' });
+      if (rec.locked && rec.sessionId && String(body.sessionId || '') !== rec.sessionId) {
+        return json_({ ok: false, error: 'This Dhun ID is locked to another device. To log in here, first turn OFF "Restrict login to other devices" on that device.' });
+      }
       var sid = Utilities.getUuid().replace(/-/g, '') + Date.now().toString(36);
       sh.getRange(rec.row, 5).setValue(sid);                    // sessionId (replaces old → old device dies)
       sh.getRange(rec.row, 6).setValue(String(body.device || ''));
       sh.getRange(rec.row, 8).setValue(Date.now());
-      return json_({ ok: true, name: rec.name, role: rec.role, sessionId: sid });
+      return json_({ ok: true, name: rec.name, role: rec.role, sessionId: sid, locked: rec.locked });
     }
 
     if (action === 'validate') {
       var v = find_(body.code);
-      return json_({ ok: !!(v && v.active && v.sessionId && v.sessionId === String(body.sessionId)) });
+      return json_({ ok: !!(v && v.active && v.sessionId && v.sessionId === String(body.sessionId)), locked: v ? v.locked : true });
+    }
+
+    if (action === 'setLocked') {
+      var sl = find_(body.code);
+      if (!sl || !sl.active || !sl.sessionId || sl.sessionId !== String(body.sessionId)) return json_({ ok: false, error: 'Session expired' });
+      sh.getRange(sl.row, 9).setValue(!!body.locked);
+      return json_({ ok: true, locked: !!body.locked });
+    }
+
+    if (action === 'getData') {
+      var g = find_(body.code);
+      if (!g || !g.active || !g.sessionId || g.sessionId !== String(body.sessionId)) return json_({ ok: false, error: 'Session expired' });
+      var dsh = dataSheet_();
+      var dvals = dsh.getDataRange().getValues();
+      for (var di = 1; di < dvals.length; di++) {
+        if (String(dvals[di][0]) === String(body.code)) {
+          try { return json_({ ok: true, data: JSON.parse(dvals[di][1] || 'null') }); }
+          catch (e2) { return json_({ ok: true, data: null }); }
+        }
+      }
+      return json_({ ok: true, data: null });
+    }
+
+    if (action === 'setData') {
+      var s2 = find_(body.code);
+      if (!s2 || !s2.active || !s2.sessionId || s2.sessionId !== String(body.sessionId)) return json_({ ok: false, error: 'Session expired' });
+      var payload = JSON.stringify(body.data || {});
+      if (payload.length > 45000) return json_({ ok: false, error: 'Data too large' });
+      var ush = dataSheet_();
+      var uvals = ush.getDataRange().getValues();
+      for (var ui = 1; ui < uvals.length; ui++) {
+        if (String(uvals[ui][0]) === String(body.code)) {
+          ush.getRange(ui + 1, 2).setValue(payload);
+          ush.getRange(ui + 1, 3).setValue(Date.now());
+          return json_({ ok: true });
+        }
+      }
+      ush.appendRow([String(body.code), payload, Date.now()]);
+      return json_({ ok: true });
     }
 
     if (action === 'logout') {
@@ -109,7 +158,7 @@ function doPost(e) {
       var nc = String(body.newCode || '');
       if (!/^\d{10}$/.test(nc)) return json_({ ok: false, error: 'Code must be 10 digits' });
       if (find_(nc)) return json_({ ok: false, error: 'This code already exists.' });
-      sh.appendRow([nc, String(body.name || 'User'), 'user', true, '', '', Date.now(), 0]);
+      sh.appendRow([nc, String(body.name || 'User'), 'user', true, '', '', Date.now(), 0, true]);
       return json_({ ok: true });
     }
 
