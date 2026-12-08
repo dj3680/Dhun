@@ -134,6 +134,7 @@
     var d0 = all[session.code];
     if (!d0.stats) d0.stats = { listened: 0, plays: {} };
     if (!d0.stats.plays) d0.stats.plays = {};
+    if (!d0.prefs) d0.prefs = { dataSaver: false };
     return d0;
   }
   function saveUserData(d) {
@@ -266,20 +267,22 @@
     $('#greeting').textContent = (hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening') + ', ' + (session ? session.name : '');
     startHeartbeat();
     checkSession();
+    applyDataSaver(false);
     showPage('home');
     loadHome();
     restoreMini();
   }
 
   /* ================= Track rows / shelves ================= */
+  function dataSaver() { return !!(session && userData().prefs.dataSaver); }
   function rowHTML(t, opts) {
     opts = opts || {};
     var d = userData();
     var liked = d.liked.some(function (x) { return x.id === t.id; });
     var playing = Player.current && Player.current.id === t.id;
     return '<div class="trow' + (playing ? ' playing' : '') + '" data-play="' + t.id + '">' +
-      '<img src="' + esc(t.thumb) + '" alt="" loading="lazy">' +
-      '<div class="tt"><b>' + esc(t.title) + '</b><small>' + esc(t.artist || 'YouTube') + '</small></div>' +
+      (dataSaver() ? '<span class="tph">' + ICONS.music + '</span>' : '<img src="' + esc(t.thumb) + '" alt="" loading="lazy">') +
+      '<div class="tt"><b>' + esc(t.title) + '</b><small>' + esc(t.artist || 'Dhun') + '</small></div>' +
       (t.duration ? '<span class="dur">' + fmt(t.duration) + '</span>' : '') +
       '<span class="row-act">' +
       '<button class="icon-btn' + (liked ? ' liked' : '') + '" data-like="' + t.id + '">' + ICONS.heart + '</button>' +
@@ -287,7 +290,7 @@
       '</span></div>';
   }
   function shelfHTML(t) {
-    return '<div class="scard" data-play="' + t.id + '"><img src="' + esc(t.thumb) + '" alt="" loading="lazy"><b>' + esc(t.title) + '</b><small>' + esc(t.artist || 'YouTube') + '</small></div>';
+    return '<div class="scard" data-play="' + t.id + '">' + (dataSaver() ? '<span class="sph">' + ICONS.music + '</span>' : '<img src="' + esc(t.thumb) + '" alt="" loading="lazy">') + '<b>' + esc(t.title) + '</b><small>' + esc(t.artist || 'Dhun') + '</small></div>';
   }
   function renderList(el, tracks, opts) {
     if (!tracks || !tracks.length) { el.innerHTML = '<p class="empty">Nothing here yet.</p>'; return; }
@@ -359,8 +362,10 @@
 
   /* ================= Search ================= */
   var searchBusy = false;
+  function hideSuggest() { $('#suggestBox').classList.add('hidden'); }
   function doSearch(q) {
     q = (q || '').trim(); if (!q || searchBusy) return;
+    hideSuggest();
     searchBusy = true;
     var el = $('#searchResults');
     el.setAttribute('data-source', 'Search: ' + q);
@@ -375,7 +380,35 @@
     });
   }
   $('#btnSearch').addEventListener('click', function () { doSearch($('#searchInput').value); });
-  $('#searchInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') doSearch(e.target.value); });
+  $('#searchInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') doSearch(e.target.value); if (e.key === 'Escape') hideSuggest(); });
+
+  /* Live suggestions while typing */
+  var sugTimer = null, sugSeq = 0;
+  $('#searchInput').addEventListener('input', function () {
+    var q = this.value.trim();
+    clearTimeout(sugTimer);
+    if (q.length < 2) { hideSuggest(); return; }
+    sugTimer = setTimeout(function () {
+      var my = ++sugSeq;
+      DhunAPI.suggestions(q).then(function (list) {
+        if (my !== sugSeq) return;
+        if ($('#searchInput').value.trim().toLowerCase() !== q.toLowerCase()) return;
+        if (!list.length) { hideSuggest(); return; }
+        $('#suggestBox').innerHTML = list.slice(0, 8).map(function (s) {
+          return '<button class="sug-row" data-sug="' + esc(s) + '"><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/></svg><span>' + esc(s) + '</span></button>';
+        }).join('');
+        $('#suggestBox').classList.remove('hidden');
+      });
+    }, 220);
+  });
+  $('#searchInput').addEventListener('blur', function () { setTimeout(hideSuggest, 150); });
+  $('#suggestBox').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-sug]'); if (!b) return;
+    var s = b.getAttribute('data-sug');
+    $('#searchInput').value = s;
+    hideSuggest();
+    doSearch(s);
+  });
   $('#quickChips').addEventListener('click', function (e) {
     var b = e.target.closest('.chip'); if (!b) return;
     $('#searchInput').value = b.textContent.trim();
@@ -495,6 +528,30 @@
   function hideModal() { $('#modal').classList.add('hidden'); }
   $('#modal').addEventListener('click', function (e) { if (e.target === e.currentTarget) hideModal(); });
 
+  /* ================= Data Saver ================= */
+  function applyDataSaver(rerender) {
+    var on = dataSaver();
+    document.body.classList.toggle('datasaver', on);
+    DhunAPI.setDataSaver(on);
+    var tg = $('#dsToggle'); if (tg) tg.checked = on;
+    if (rerender) {
+      homeLoaded = false;
+      loadHome();
+      renderLibrary();
+      if (Player.current) updatePlayerUI();
+      renderQueue();
+      Player.preloaded = null;
+      maybePreload();
+    }
+  }
+  $('#dsToggle').addEventListener('change', function () {
+    var d = userData();
+    d.prefs.dataSaver = this.checked;
+    saveUserData(d);
+    applyDataSaver(true);
+    toast(this.checked ? 'Data Saver ON — images off, lower quality' : 'Data Saver OFF');
+  });
+
   /* ================= Profile ================= */
   function fmtListen(sec) {
     sec = Math.floor(sec || 0);
@@ -550,6 +607,21 @@
 
   /* ================= Player ================= */
   var audio = $('#audio');
+  var fadeTimer = null;
+  function fadeOutCurrent(ms) {
+    if (audio.paused || !audio.src) return;
+    if (fadeTimer) clearInterval(fadeTimer);
+    var steps = 12, i = 0, startVol = audio.volume;
+    fadeTimer = setInterval(function () {
+      i++;
+      audio.volume = Math.max(0, startVol * (1 - i / steps));
+      if (i >= steps) { clearInterval(fadeTimer); fadeTimer = null; audio.pause(); }
+    }, ms / steps);
+  }
+  function cancelFade() {
+    if (fadeTimer) { clearInterval(fadeTimer); fadeTimer = null; }
+    audio.volume = 1;
+  }
   var Player = {
     current: null, queue: [], index: -1, shuffle: false, repeat: 0, source: 'Dhun', related: [], loading: false,
     play: function (track, queue, index, source) {
@@ -560,16 +632,26 @@
     },
     load: function (track) {
       if (!track) return;
+      fadeOutCurrent(300);
+      Player._seq = (Player._seq || 0) + 1;
+      var mySeq = Player._seq;
       Player.current = reg(track);
       Player.loading = true;
       updatePlayerUI();
       openMini();
-      DhunAPI.streams(track).then(function (s) {
+      paintSeek(0); $('#plSeek').value = 0;
+      var pre = null;
+      if (Player.preloaded && Player.preloaded.id === track.id) pre = Player.preloaded.s;
+      Player.preloaded = null;
+      var streamP = (pre && pre.audio) ? Promise.resolve(pre) : DhunAPI.streams(track);
+      streamP.then(function (s) {
+        if (mySeq !== Player._seq) return; // a newer song was selected meanwhile
         Player.loading = false;
         if (!s.audio) { toast('Could not load this song. Trying next…'); return Player.next(true); }
         if (s.title) { Player.current.title = s.title; }
         if (s.artist) { Player.current.artist = s.artist; }
         if (s.thumb) { Player.current.thumb = s.thumb; }
+        cancelFade();
         audio.src = s.audio;
         audio.play().catch(function () { });
         notePlay(Player.current);
@@ -577,28 +659,23 @@
         renderQueue();
         updatePlayerUI();
         pushRecent(Player.current);
+        maybePreload();
       }).catch(function () {
+        if (mySeq !== Player._seq) return;
         Player.loading = false;
         toast('Music server busy. Trying next song…');
         Player.next(true);
       });
     },
     next: function (auto) {
-      if (Player.repeat === 2 && auto) { audio.currentTime = 0; audio.play().catch(function () { }); return; }
+      if (Player.repeat === 2 && auto) { cancelFade(); audio.currentTime = 0; audio.play().catch(function () { }); return; }
       if (!Player.queue.length) return;
-      var i;
-      if (Player.shuffle && Player.queue.length > 1) {
-        do { i = Math.floor(Math.random() * Player.queue.length); } while (i === Player.index);
-      } else i = Player.index + 1;
-      if (i >= Player.queue.length) {
-        if (Player.repeat === 1) i = 0;
-        else if (Player.related.length) { // keep the music going, Spotify-style autoplay
-          var t = Player.related.shift();
-          Player.queue = [t]; Player.index = 0; Player.load(t); return;
-        } else { stopAudio(); return; }
-      }
-      Player.index = i;
-      Player.load(Player.queue[i]);
+      var plan = planNext(auto);
+      Player._planned = null;
+      if (!plan) { stopAudio(); return; }
+      if (plan.related) { Player.related.shift(); Player.queue = [plan.track]; Player.index = 0; Player.load(plan.track); return; }
+      Player.index = plan.index;
+      Player.load(plan.track);
     },
     prev: function () {
       if (audio.currentTime > 4 || Player.index <= 0) { audio.currentTime = 0; return; }
@@ -607,6 +684,38 @@
     }
   };
   window.Player = Player;
+
+  /* ===== Preload: the next song is fetched + buffered before this one ends ===== */
+  var preAudio = document.createElement('audio');
+  preAudio.preload = 'auto';
+  function planNext(auto) {
+    if (!Player.queue.length || !Player.current) return null;
+    if (Player.shuffle && Player.queue.length > 1) {
+      if (Player._planned && Player._planned.forIndex === Player.index) return Player._planned;
+      var i;
+      do { i = Math.floor(Math.random() * Player.queue.length); } while (i === Player.index);
+      Player._planned = { track: Player.queue[i], index: i, forIndex: Player.index };
+      return Player._planned;
+    }
+    var n = Player.index + 1;
+    if (n < Player.queue.length) return { track: Player.queue[n], index: n };
+    if (Player.repeat === 1) return { track: Player.queue[0], index: 0 };
+    if (Player.related.length) return { track: Player.related[0], index: -1, related: true };
+    return null;
+  }
+  function maybePreload() {
+    if (Player.repeat === 2) { Player.preloaded = null; return; }
+    var plan = planNext(false);
+    if (!plan) { Player.preloaded = null; return; }
+    if (Player.preloaded && Player.preloaded.id === plan.track.id) return;
+    var entry = { id: plan.track.id, s: null };
+    Player.preloaded = entry;
+    DhunAPI.streams(plan.track).then(function (s) {
+      if (Player.preloaded !== entry) return; // superseded by a newer plan
+      entry.s = s;
+      if (s && s.audio) { try { preAudio.src = s.audio; preAudio.load(); } catch (e) { } }
+    }).catch(function () { });
+  }
 
   function pushRecent(t) {
     var d = userData();
@@ -630,10 +739,19 @@
   }
   function updatePlayerUI() {
     var t = Player.current; if (!t) return;
-    $('#mpThumb').src = t.thumb; $('#mpTitle').textContent = t.title; $('#mpArtist').textContent = t.artist || '';
-    $('#plArt').src = t.thumb; $('#plTitle2').textContent = t.title; $('#plArtist2').textContent = t.artist || '';
+    var ds = dataSaver();
+    if (!ds) {
+      $('#mpThumb').src = t.thumb;
+      $('#plArt').src = t.thumb;
+      $('#playerBg').style.backgroundImage = 'url(' + t.thumb + ')';
+    } else {
+      $('#mpThumb').removeAttribute('src');
+      $('#plArt').removeAttribute('src');
+      $('#playerBg').style.backgroundImage = 'none';
+    }
+    $('#mpTitle').textContent = t.title; $('#mpArtist').textContent = t.artist || '';
+    $('#plTitle2').textContent = t.title; $('#plArtist2').textContent = t.artist || '';
     $('#plSource').textContent = Player.source;
-    $('#playerBg').style.backgroundImage = 'url(' + t.thumb + ')';
     document.title = t.title + ' · Dhun';
     refreshLikeIcons();
     highlightPlaying();
@@ -641,7 +759,7 @@
       try {
         navigator.mediaSession.metadata = new MediaMetadata({
           title: t.title, artist: t.artist || '', album: 'Dhun',
-          artwork: [{ src: t.thumb, sizes: '512x512', type: 'image/jpeg' }]
+          artwork: ds ? [] : [{ src: t.thumb, sizes: '512x512', type: 'image/jpeg' }]
         });
         navigator.mediaSession.setActionHandler('play', function () { audio.play(); });
         navigator.mediaSession.setActionHandler('pause', function () { audio.pause(); });
@@ -727,7 +845,7 @@
     if (audio.duration) {
       var p = audio.currentTime / audio.duration;
       $('#mpBar').style.width = (p * 100) + '%';
-      if (document.activeElement !== $('#plSeek')) $('#plSeek').value = Math.round(p * 1000);
+      if (document.activeElement !== $('#plSeek')) { $('#plSeek').value = Math.round(p * 1000); paintSeek(p * 100); }
       $('#plCur').textContent = fmt(audio.currentTime);
       $('#plDur').textContent = fmt(audio.duration);
     }
@@ -736,13 +854,15 @@
       if (delta > 0 && delta < 2.5) { listenBuf += delta; if (listenBuf >= 15) flushListen(); }
     }
     lastT = audio.currentTime;
+    if (audio.duration && audio.duration - audio.currentTime < 45 && (!Player.preloaded || !Player.preloaded.s)) maybePreload();
   });
   audio.addEventListener('pause', function () { flushListen(); lastT = 0; });
   audio.addEventListener('seeked', function () { lastT = audio.currentTime; });
   $('#plSeek').addEventListener('input', function () {
+    paintSeek(this.value / 10);
     if (audio.duration) { audio.currentTime = (this.value / 1000) * audio.duration; $('#plCur').textContent = fmt(audio.currentTime); }
   });
-  function togglePlay() { if (audio.paused) audio.play().catch(function () { }); else audio.pause(); }
+  function togglePlay() { if (audio.paused) { cancelFade(); audio.play().catch(function () { }); } else audio.pause(); }
   $('#mpPlay').addEventListener('click', function (e) { e.stopPropagation(); togglePlay(); });
   $('#plPlay').addEventListener('click', togglePlay);
   $('#mpNext').addEventListener('click', function (e) { e.stopPropagation(); Player.next(); });
@@ -754,16 +874,29 @@
   $('#plShuffle').addEventListener('click', function () {
     Player.shuffle = !Player.shuffle;
     this.classList.toggle('on', Player.shuffle);
+    Player._planned = null; Player.preloaded = null; maybePreload();
     toast('Shuffle ' + (Player.shuffle ? 'ON' : 'OFF'));
   });
   $('#plRepeat').addEventListener('click', function () {
     Player.repeat = (Player.repeat + 1) % 3;
     this.classList.toggle('on', Player.repeat > 0);
     this.querySelector('.rep1').classList.toggle('hidden', Player.repeat !== 2);
+    Player.preloaded = null; maybePreload();
     toast(Player.repeat === 0 ? 'Repeat OFF' : Player.repeat === 1 ? 'Repeat ALL' : 'Repeat ONE');
   });
-  $('#miniPlayer').addEventListener('click', function () { $('#player').classList.remove('hidden'); });
-  $('#plClose').addEventListener('click', function () { $('#player').classList.add('hidden'); });
+  function paintSeek(pct) { $('#plSeek').style.setProperty('--p', pct + '%'); }
+  function openPlayer() {
+    $('#player').classList.remove('hidden');
+    document.documentElement.classList.add('locked');
+    document.body.classList.add('locked');
+  }
+  function closePlayer() {
+    $('#player').classList.add('hidden');
+    document.documentElement.classList.remove('locked');
+    document.body.classList.remove('locked');
+  }
+  $('#miniPlayer').addEventListener('click', openPlayer);
+  $('#plClose').addEventListener('click', closePlayer);
   $('#plQueueBtn').addEventListener('click', function () {
     $('#queueBox').classList.toggle('hidden');
     if (!$('#queueBox').classList.contains('hidden')) renderQueue();
@@ -816,6 +949,15 @@
   });
 
   /* ================= Init ================= */
+  var bootT0 = Date.now();
+  function finishBoot(toApp) {
+    var wait = Math.max(0, 1150 - (Date.now() - bootT0));
+    setTimeout(function () {
+      if (toApp) enterApp();
+      var sp = $('#splash');
+      if (sp) { sp.classList.add('hide'); setTimeout(function () { if (sp.parentNode) sp.parentNode.removeChild(sp); }, 650); }
+    }, wait);
+  }
   function init() {
     audio.volume = 1;
     $('#demoNote').innerHTML = DEMO
@@ -831,11 +973,14 @@
             Store._codes().forEach(function (c) { if (c.code === session.code) rec = c; });
             if (rec) { session.name = rec.name; session.role = rec.role; }
           }
-          enterApp();
+          finishBoot(true);
         } else {
           session = null; localStorage.removeItem('dhun_session');
+          finishBoot(false);
         }
-      }).catch(function () { enterApp(); });
+      }).catch(function () { finishBoot(true); });
+    } else {
+      finishBoot(false);
     }
     if (navigator.serviceWorker && navigator.serviceWorker.register) {
       navigator.serviceWorker.register('sw.js').catch(function () { });

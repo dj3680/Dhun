@@ -13,6 +13,7 @@
     'https://pipedapi.leptons.xyz'
   ];
   var SAAVN_BASES = ['https://saavn.vercel.app/api', 'https://saavn.sumit.co/api'];
+  var DATA_SAVER = false;
   var current = localStorage.getItem('dhun_instance') || '';
 
   function fetchT(url, ms) {
@@ -89,7 +90,7 @@
         var urls = best.downloadUrl.slice().sort(function (a, b) {
           return (parseInt(b.quality, 10) || 0) - (parseInt(a.quality, 10) || 0);
         });
-        return urls[0].url;
+        return DATA_SAVER ? urls[urls.length - 1].url : urls[0].url;
       });
   }
   /* Failover: if one Saavn server hits its free limit (HTTP 429), the next serves. */
@@ -105,9 +106,15 @@
 
   window.DhunAPI = {
     instanceName: function () { return current ? current.replace('https://', '') : 'auto'; },
+    setDataSaver: function (v) { DATA_SAVER = !!v; },
     search: function (q, filter) {
       return api('/search?q=' + encodeURIComponent(q) + '&filter=' + (filter || 'music_songs'))
         .then(function (d) { return normList(d.items); });
+    },
+    suggestions: function (q) {
+      return api('/suggestions?query=' + encodeURIComponent(q))
+        .then(function (d) { return Array.isArray(d) ? d : []; })
+        .catch(function () { return []; });
     },
     trending: function () {
       return api('/trending?region=IN').then(function (d) { return normList(d); });
@@ -117,8 +124,15 @@
       if (typeof track === 'string') track = { id: track, title: '', artist: '' };
       return api('/streams/' + encodeURIComponent(track.id)).then(function (d) {
         var audios = (d.audioStreams || []).slice().sort(function (a, b) { return (b.bitrate || 0) - (a.bitrate || 0); });
+        var chosen = null;
+        if (audios.length) {
+          if (DATA_SAVER) {
+            chosen = audios[audios.length - 1];
+            for (var i = audios.length - 1; i >= 0; i--) { if ((audios[i].bitrate || 0) >= 40000) { chosen = audios[i]; break; } }
+          } else chosen = audios[0];
+        }
         var base = {
-          audio: audios.length ? audios[0].url : null,
+          audio: chosen ? chosen.url : null,
           related: normList(d.relatedStreams),
           title: d.title, artist: d.uploader, thumb: d.thumbnailUrl, duration: d.duration
         };
