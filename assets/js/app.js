@@ -43,13 +43,26 @@
       var raw = localStorage.getItem('dhun_codes');
       if (!raw) {
         var seed = [
-          { code: '9000000001', name: 'Admin', role: 'admin', active: true, sessionId: '', device: '', createdAt: Date.now(), lastLogin: 0 },
+          { code: '9588293680', name: 'Dinesh', role: 'admin', active: true, sessionId: '', device: '', createdAt: Date.now(), lastLogin: 0 },
           { code: '9000000002', name: 'Demo User', role: 'user', active: true, sessionId: '', device: '', createdAt: Date.now(), lastLogin: 0 }
         ];
         localStorage.setItem('dhun_codes', JSON.stringify(seed));
         return seed;
       }
-      try { return JSON.parse(raw); } catch (e) { return []; }
+      var list;
+      try { list = JSON.parse(raw); } catch (e) { return []; }
+      // Migration: make sure the real admin Dhun ID exists; drop the untouched old demo admin.
+      var changed = false;
+      var hasAdmin = list.some(function (c) { return c.code === window.DHUN_CONFIG.ADMIN_ID; });
+      if (!hasAdmin) {
+        list.push({ code: window.DHUN_CONFIG.ADMIN_ID, name: 'Dinesh', role: 'admin', active: true, sessionId: '', device: '', createdAt: Date.now(), lastLogin: 0 });
+        changed = true;
+      }
+      var before = list.length;
+      list = list.filter(function (c) { return !(c.code === '9000000001' && c.name === 'Admin'); });
+      if (list.length !== before) changed = true;
+      if (changed) localStorage.setItem('dhun_codes', JSON.stringify(list));
+      return list;
     },
     _saveCodes: function (c) { localStorage.setItem('dhun_codes', JSON.stringify(c)); },
     _call: function (action, payload) {
@@ -82,7 +95,7 @@
       return Promise.resolve({ ok: true });
     },
     rename: function (code, sessionId, name) {
-      if (!DEMO) return Store._call('rename', { code: code, sessionId: sessionId, name: name }).catch(function () { return { ok: true }; });
+      if (!DEMO) return Store._call('rename', { code: code, sessionId: sessionId, name: name });
       var codes = Store._codes();
       codes.forEach(function (c) { if (c.code === code) c.name = name; });
       Store._saveCodes(codes);
@@ -92,8 +105,9 @@
       if (!DEMO) return Store._call('adminList', { code: code, sessionId: sessionId });
       return Promise.resolve({ ok: true, codes: Store._codes() });
     },
-    createCode: function (code, sessionId, name, newCode) {
-      if (!DEMO) return Store._call('adminCreate', { code: code, sessionId: sessionId, name: name, newCode: newCode });
+    createCode: function (code, sessionId, name, newCode, pwd) {
+      if (!DEMO) return Store._call('adminCreate', { code: code, sessionId: sessionId, name: name, newCode: newCode, pwd: pwd });
+      if (pwd !== window.DHUN_CONFIG.ADMIN_PASSWORD) return Promise.resolve({ ok: false, error: 'Wrong password' });
       var codes = Store._codes();
       var exists = codes.some(function (c) { return c.code === newCode; });
       if (exists) return Promise.resolve({ ok: false, error: 'This Dhun ID already exists.' });
@@ -115,8 +129,9 @@
       Store._saveCodes(codes);
       return Promise.resolve({ ok: true });
     },
-    remove: function (code, sessionId, target) {
-      if (!DEMO) return Store._call('adminDelete', { code: code, sessionId: sessionId, target: target });
+    remove: function (code, sessionId, target, pwd) {
+      if (!DEMO) return Store._call('adminDelete', { code: code, sessionId: sessionId, target: target, pwd: pwd });
+      if (pwd !== window.DHUN_CONFIG.ADMIN_PASSWORD) return Promise.resolve({ ok: false, error: 'Wrong password' });
       Store._saveCodes(Store._codes().filter(function (c) { return c.code !== target; }));
       return Promise.resolve({ ok: true });
     }
@@ -178,18 +193,29 @@
   });
   $('#btnLogin').addEventListener('click', doLogin);
 
+  function setLoginLoading(on) {
+    var b = $('#btnLogin');
+    b.disabled = on;
+    b.classList.toggle('loading', on);
+    b.innerHTML = on ? '<span class="spinner"></span>Logging in…' : 'Login';
+  }
   function doLogin() {
-    var btn = $('#btnLogin'); btn.disabled = true; btn.textContent = 'Checking…';
+    setLoginLoading(true);
+    $('#loginError').textContent = '';
+    var t0 = Date.now();
     Store.login(entered).then(function (res) {
-      btn.textContent = 'Login';
-      if (!res.ok) { $('#loginError').textContent = res.error || 'Login failed.'; btn.disabled = false; return; }
-      session = { code: entered, sessionId: res.sessionId, name: res.name, role: res.role };
-      localStorage.setItem('dhun_session', JSON.stringify(session));
-      entered = ''; renderBoxes();
-      enterApp();
-      toast('Welcome, ' + res.name);
+      var wait = Math.max(0, 1000 - (Date.now() - t0));
+      setTimeout(function () {
+        setLoginLoading(false);
+        if (!res.ok) { $('#loginError').textContent = res.error || 'Login failed.'; return; }
+        session = { code: entered, sessionId: res.sessionId, name: res.name, role: res.role };
+        localStorage.setItem('dhun_session', JSON.stringify(session));
+        entered = ''; renderBoxes();
+        enterApp();
+        toast('Welcome, ' + res.name);
+      }, wait);
     }).catch(function () {
-      btn.textContent = 'Login'; btn.disabled = false;
+      setLoginLoading(false);
       $('#loginError').textContent = 'Network problem. Please try again.';
     });
   }
@@ -574,14 +600,29 @@
     $('#saveNameBtn').addEventListener('click', function () {
       var name = $('#editNameInput').value.trim();
       if (!name) { toast('Name cannot be empty'); return; }
-      Store.rename(session.code, session.sessionId, name).then(function () {
-        session.name = name;
-        localStorage.setItem('dhun_session', JSON.stringify(session));
-        hideModal();
-        renderProfile();
-        var hr = new Date().getHours();
-        $('#greeting').textContent = (hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening') + ', ' + session.name;
-        toast('Name updated');
+      var btn = this;
+      btn.disabled = true;
+      btn.classList.add('loading');
+      btn.innerHTML = '<span class="spinner"></span>Saving…';
+      var t0 = Date.now();
+      Store.rename(session.code, session.sessionId, name).then(function (res) {
+        if (res && res.ok === false) {
+          btn.disabled = false; btn.classList.remove('loading'); btn.textContent = 'Save';
+          toast(res.error || 'Could not save name'); return;
+        }
+        var wait = Math.max(0, 900 - (Date.now() - t0));
+        setTimeout(function () {
+          session.name = name;
+          localStorage.setItem('dhun_session', JSON.stringify(session));
+          hideModal();
+          renderProfile();
+          var hr = new Date().getHours();
+          $('#greeting').textContent = (hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening') + ', ' + session.name;
+          toast('Name updated');
+        }, wait);
+      }).catch(function () {
+        btn.disabled = false; btn.classList.remove('loading'); btn.textContent = 'Save';
+        toast('Could not save name. Try again.');
       });
     });
   });
@@ -903,6 +944,16 @@
   });
 
   /* ================= Admin ================= */
+  function askAdminPassword(cb) {
+    showModal('<h3>Admin password</h3><p class="modal-sub">Creating or deleting a Dhun ID needs the admin password.</p><label class="fld"><span>Password</span><input id="adminPwdInput" type="password" placeholder="Enter admin password" autocomplete="off"></label><button class="btn-accent" id="adminPwdBtn">Confirm</button>');
+    $('#adminPwdBtn').addEventListener('click', function () {
+      var v = $('#adminPwdInput').value;
+      if (v !== window.DHUN_CONFIG.ADMIN_PASSWORD) { toast('Wrong password'); return; }
+      hideModal();
+      cb(v);
+    });
+    setTimeout(function () { var i = $('#adminPwdInput'); if (i) i.focus(); }, 60);
+  }
   function renderAdmin() {
     if (!session || session.role !== 'admin') return;
     Store.listCodes(session.code, session.sessionId).then(function (res) {
@@ -925,11 +976,20 @@
       $$('#codeList [data-act]').forEach(function (b) {
         b.addEventListener('click', function () {
           var act = b.getAttribute('data-act'), target = b.getAttribute('data-code');
-          if (act === 'delete' && !confirm('Delete Dhun ID ' + target + ' permanently?')) return;
+          if (act === 'delete') {
+            if (!confirm('Delete Dhun ID ' + target + ' permanently?')) return;
+            askAdminPassword(function (pwd) {
+              Store.remove(session.code, session.sessionId, target, pwd).then(function (res) {
+                if (res && res.ok === false) { toast(res.error || 'Could not delete'); return; }
+                toast('Dhun ID deleted');
+                renderAdmin();
+              });
+            });
+            return;
+          }
           var p = act === 'revoke' ? Store.setActive(session.code, session.sessionId, target, false)
             : act === 'activate' ? Store.setActive(session.code, session.sessionId, target, true)
-            : act === 'kick' ? Store.kick(session.code, session.sessionId, target)
-            : Store.remove(session.code, session.sessionId, target);
+            : Store.kick(session.code, session.sessionId, target);
           p.then(function () { toast('Done'); renderAdmin(); });
         });
       });
@@ -939,12 +999,14 @@
     var name = $('#newCodeName').value.trim();
     var val = $('#newCodeValue').value.trim();
     if (val && !/^\d{10}$/.test(val)) { $('#createMsg').textContent = ''; toast('Dhun ID must be exactly 10 digits'); return; }
-    if (!val) { val = ''; while (!val || val === '9000000001') { val = String(Math.floor(1000000000 + Math.random() * 9000000000)); } }
-    Store.createCode(session.code, session.sessionId, name, val).then(function (res) {
-      if (!res.ok) { toast(res.error || 'Could not create Dhun ID'); return; }
-      $('#newCodeName').value = ''; $('#newCodeValue').value = '';
-      $('#createMsg').textContent = 'Dhun ID created for ' + (name || 'User') + ': ' + val + ' — share it with them.';
-      renderAdmin();
+    if (!val) { val = ''; while (!val || val === '9588293680') { val = String(Math.floor(1000000000 + Math.random() * 9000000000)); } }
+    askAdminPassword(function (pwd) {
+      Store.createCode(session.code, session.sessionId, name, val, pwd).then(function (res) {
+        if (!res.ok) { toast(res.error || 'Could not create Dhun ID'); return; }
+        $('#newCodeName').value = ''; $('#newCodeValue').value = '';
+        $('#createMsg').textContent = 'Dhun ID created for ' + (name || 'User') + ': ' + val + ' — share it with them.';
+        renderAdmin();
+      });
     });
   });
 
@@ -961,7 +1023,7 @@
   function init() {
     audio.volume = 1;
     $('#demoNote').innerHTML = DEMO
-      ? 'TRIAL DEMO — try these Dhun IDs:<br><b>Admin:</b> 9000000001 &nbsp;·&nbsp; <b>User:</b> 9000000002<br><span style="font-size:11px">Demo Dhun IDs are stored on this device only.</span>'
+      ? 'TRIAL DEMO — try these Dhun IDs:<br><b>Admin:</b> 9588293680 &nbsp;·&nbsp; <b>User:</b> 9000000002<br><span style="font-size:11px">Demo Dhun IDs are stored on this device only.</span>'
       : 'Connected to your private backend.';
     renderBoxes();
     if (session && session.code && session.sessionId) {

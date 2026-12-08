@@ -151,7 +151,7 @@ main{padding:6px 18px 190px;max-width:760px;margin:0 auto}
 .avatar-big{width:64px;height:64px;border-radius:50%;font-size:30px;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.7);border:1px solid var(--stroke)}
 .profile-card b{font-size:18px;display:block}
 .profile-card small{display:block;color:var(--ink2);font-weight:600;font-size:12.5px}
-.menu{border-radius:var(--r);overflow:hidden}
+.menu{border-radius:var(--r);overflow:hidden;margin-top:12px}
 .menu-row{
   width:100%;display:flex;align-items:center;gap:12px;padding:16px 18px;font-size:15px;font-weight:700;
   border-bottom:1px solid rgba(255,255,255,.5);text-align:left;
@@ -404,3 +404,8 @@ body.datasaver .trow .tt b,body.datasaver .scard b{font-family:'Fredoka',sans-se
 .sug-row:active{background:rgba(255,255,255,.65)}
 .sug-row .ic{width:17px;height:17px;color:var(--ink2)}
 .sug-row span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ===== Login loading ===== */
+.btn-primary .spinner,.btn-accent .spinner{width:18px;height:18px;border-radius:50%;border:2.5px solid rgba(255,255,255,.35);border-top-color:#fff;display:inline-block;vertical-align:-3px;margin-right:9px;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.btn-primary.loading,.btn-accent.loading{opacity:.88;pointer-events:none}

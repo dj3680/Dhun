@@ -5,5 +5,10 @@
 // across all devices for real.
 window.DHUN_CONFIG = {
   BACKEND_URL: '',
-  APP_NAME: 'Dhun'
+  APP_NAME: 'Dhun',
+  ADMIN_ID: '9588293680',
+  // Asked in the app before a Dhun ID is created or deleted.
+  // NOTE: in this public trial build the password lives in the app code —
+  // real protection comes from the backend check in backend/Code.gs once connected.
+  ADMIN_PASSWORD: '@9588293Dinesh'
 };

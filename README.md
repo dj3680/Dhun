@@ -15,6 +15,9 @@ passwords — you log in with a **unique 10-digit code number**.
   - create new codes for people they want to add,
   - see which code is logged in on which device,
   - revoke a code, log out a device, or delete a code.
+  - Creating or deleting a code additionally asks for the **admin password**
+    (checked in the app in trial mode, and on the server once the backend is
+    connected).
 - **Library.** Liked songs, your own playlists, recently played — saved per code.
 - **Player.** Full player with queue, related songs (autoplay), shuffle,
   repeat, seek and volume — plus phone lock-screen controls.
@@ -26,7 +29,7 @@ itself so the complete flow can be tested instantly:
 
 | Role  | Code       |
 | ----- | ---------- |
-| Admin | 9000000001 |
+| Admin | 9588293680 |
 | User  | 9000000002 |
 
 Demo Dhun IDs are visible in the source and stored per-device. Do not share
@@ -36,7 +39,7 @@ real access until the backend below is connected.
 
 1. Create a Google Sheet with a tab named `Codes` and the header row:
    `code | name | role | active | sessionId | device | createdAt | lastLogin`
-2. Add your admin row, e.g. `9000000001 | Your Name | admin | TRUE | | | |`
+2. Add your admin row, e.g. `9588293680 | Your Name | admin | TRUE | | | |`
 3. In the sheet: **Extensions → Apps Script**, paste `backend/Code.gs`, Save.
 4. **Deploy → New deployment → Web app** (Execute as: Me, Access: Anyone),
    copy the Web App URL.

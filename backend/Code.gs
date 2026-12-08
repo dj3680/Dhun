@@ -21,6 +21,9 @@
  *************************************************/
 
 var TAB = 'Codes';
+// Creating or deleting a Dhun ID also needs this password (checked here,
+// server-side — the app asks for it and passes it along).
+var ADMIN_PWD = '@9588293Dinesh';
 
 function sheet_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -86,6 +89,15 @@ function doPost(e) {
       return json_({ ok: true });
     }
 
+    if (action === 'rename') {
+      var rn = find_(body.code);
+      if (!rn || !rn.active || !rn.sessionId || rn.sessionId !== String(body.sessionId)) return json_({ ok: false, error: 'Session expired' });
+      var nm = String(body.name || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+      if (!nm) return json_({ ok: false, error: 'Name cannot be empty' });
+      sh.getRange(rn.row, 2).setValue(nm);
+      return json_({ ok: true, name: nm });
+    }
+
     if (action === 'adminList') {
       if (!requireAdmin_(body.code, body.sessionId)) return json_({ ok: false, error: 'Not admin' });
       return json_({ ok: true, codes: rows_().map(function (r) { delete r.row; return r; }) });
@@ -93,6 +105,7 @@ function doPost(e) {
 
     if (action === 'adminCreate') {
       if (!requireAdmin_(body.code, body.sessionId)) return json_({ ok: false, error: 'Not admin' });
+      if (String(body.pwd || '') !== ADMIN_PWD) return json_({ ok: false, error: 'Wrong password' });
       var nc = String(body.newCode || '');
       if (!/^\d{10}$/.test(nc)) return json_({ ok: false, error: 'Code must be 10 digits' });
       if (find_(nc)) return json_({ ok: false, error: 'This code already exists.' });
@@ -119,6 +132,7 @@ function doPost(e) {
 
     if (action === 'adminDelete') {
       if (!requireAdmin_(body.code, body.sessionId)) return json_({ ok: false, error: 'Not admin' });
+      if (String(body.pwd || '') !== ADMIN_PWD) return json_({ ok: false, error: 'Wrong password' });
       var d = find_(body.target);
       if (!d || d.role === 'admin') return json_({ ok: false, error: 'Not found' });
       sh.deleteRow(d.row);
