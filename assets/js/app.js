@@ -309,7 +309,7 @@
     if (homeLoaded) return;
     homeLoaded = true;
     var ts = $('#trendShelf'); ts.setAttribute('data-source', 'Trending in India');
-    DhunAPI.trending().then(function (list) { renderShelf(ts, list.slice(0, 14)); })
+    DhunAPI.search('Trending Hindi Songs 2025', 'music_songs').then(function (list) { renderShelf(ts, list.slice(0, 14)); })
       .catch(function () { ts.innerHTML = '<p class="empty">Could not load trending. Check connection.</p>'; });
     var hl = $('#hindiList'); hl.setAttribute('data-source', 'Top Hindi Songs');
     DhunAPI.search('Top Hindi Songs 2025', 'music_songs').then(function (list) { renderList(hl, list.slice(0, 8)); })
