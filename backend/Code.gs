@@ -1,0 +1,132 @@
+/*************************************************
+ * Dhun — Backend (Google Apps Script)
+ * One spreadsheet tab "Codes" with columns:
+ *   code | name | role | active | sessionId | device | createdAt | lastLogin
+ *
+ * Setup (2 minutes, same as StuDy):
+ *  1. Create a Google Sheet, rename the first tab to: Codes
+ *     Put the header row above in row 1.
+ *     Add your admin row:  9000000001 | Your Name | admin | TRUE | | | |
+ *  2. Extensions → Apps Script → paste this whole file → Save.
+ *  3. Deploy → New deployment → Web app → Execute as: Me,
+ *     Who has access: Anyone → Deploy → copy the Web App URL.
+ *  4. Paste that URL in the app: Profile → Backend Connection.
+ *
+ * Rules enforced here (server-side, cannot be bypassed from the app):
+ *  - Login succeeds only for an existing, active code.
+ *  - Every login creates a fresh sessionId, replacing the old one —
+ *    so the previous device is logged out automatically.
+ *  - Only a session belonging to an ADMIN code can create / revoke /
+ *    kick / delete codes.
+ *************************************************/
+
+var TAB = 'Codes';
+
+function sheet_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(TAB);
+  if (!sh) { sh = ss.insertSheet(TAB); sh.appendRow(['code', 'name', 'role', 'active', 'sessionId', 'device', 'createdAt', 'lastLogin']); }
+  return sh;
+}
+function rows_() {
+  var sh = sheet_();
+  var data = sh.getDataRange().getValues();
+  var out = [];
+  for (var i = 1; i < data.length; i++) {
+    if (!data[i][0]) continue;
+    out.push({
+      row: i + 1,
+      code: String(data[i][0]), name: String(data[i][1] || 'User'), role: String(data[i][2] || 'user'),
+      active: data[i][3] === true || String(data[i][3]).toUpperCase() === 'TRUE',
+      sessionId: String(data[i][4] || ''), device: String(data[i][5] || ''),
+      createdAt: Number(data[i][6] || 0), lastLogin: Number(data[i][7] || 0)
+    });
+  }
+  return out;
+}
+function find_(code) {
+  var rs = rows_();
+  for (var i = 0; i < rs.length; i++) if (rs[i].code === String(code)) return rs[i];
+  return null;
+}
+function json_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+function requireAdmin_(code, sessionId) {
+  var rec = find_(code);
+  if (!rec || !rec.active || rec.role !== 'admin' || !rec.sessionId || rec.sessionId !== String(sessionId)) return null;
+  return rec;
+}
+
+function doPost(e) {
+  try {
+    var body = JSON.parse(e.postData.contents || '{}');
+    var action = body.action;
+    var sh = sheet_();
+
+    if (action === 'login') {
+      var rec = find_(body.code);
+      if (!rec) return json_({ ok: false, error: 'Invalid code. Please check and try again.' });
+      if (!rec.active) return json_({ ok: false, error: 'This code has been deactivated by the admin.' });
+      var sid = Utilities.getUuid().replace(/-/g, '') + Date.now().toString(36);
+      sh.getRange(rec.row, 5).setValue(sid);                    // sessionId (replaces old → old device dies)
+      sh.getRange(rec.row, 6).setValue(String(body.device || ''));
+      sh.getRange(rec.row, 8).setValue(Date.now());
+      return json_({ ok: true, name: rec.name, role: rec.role, sessionId: sid });
+    }
+
+    if (action === 'validate') {
+      var v = find_(body.code);
+      return json_({ ok: !!(v && v.active && v.sessionId && v.sessionId === String(body.sessionId)) });
+    }
+
+    if (action === 'logout') {
+      var l = find_(body.code);
+      if (l && l.sessionId === String(body.sessionId)) { sh.getRange(l.row, 5).setValue(''); sh.getRange(l.row, 6).setValue(''); }
+      return json_({ ok: true });
+    }
+
+    if (action === 'adminList') {
+      if (!requireAdmin_(body.code, body.sessionId)) return json_({ ok: false, error: 'Not admin' });
+      return json_({ ok: true, codes: rows_().map(function (r) { delete r.row; return r; }) });
+    }
+
+    if (action === 'adminCreate') {
+      if (!requireAdmin_(body.code, body.sessionId)) return json_({ ok: false, error: 'Not admin' });
+      var nc = String(body.newCode || '');
+      if (!/^\d{10}$/.test(nc)) return json_({ ok: false, error: 'Code must be 10 digits' });
+      if (find_(nc)) return json_({ ok: false, error: 'This code already exists.' });
+      sh.appendRow([nc, String(body.name || 'User'), 'user', true, '', '', Date.now(), 0]);
+      return json_({ ok: true });
+    }
+
+    if (action === 'adminSetActive') {
+      if (!requireAdmin_(body.code, body.sessionId)) return json_({ ok: false, error: 'Not admin' });
+      var t = find_(body.target);
+      if (!t || t.role === 'admin') return json_({ ok: false, error: 'Not found' });
+      sh.getRange(t.row, 4).setValue(!!body.active);
+      if (!body.active) { sh.getRange(t.row, 5).setValue(''); sh.getRange(t.row, 6).setValue(''); }
+      return json_({ ok: true });
+    }
+
+    if (action === 'adminKick') {
+      if (!requireAdmin_(body.code, body.sessionId)) return json_({ ok: false, error: 'Not admin' });
+      var k = find_(body.target);
+      if (!k) return json_({ ok: false, error: 'Not found' });
+      sh.getRange(k.row, 5).setValue(''); sh.getRange(k.row, 6).setValue('');
+      return json_({ ok: true });
+    }
+
+    if (action === 'adminDelete') {
+      if (!requireAdmin_(body.code, body.sessionId)) return json_({ ok: false, error: 'Not admin' });
+      var d = find_(body.target);
+      if (!d || d.role === 'admin') return json_({ ok: false, error: 'Not found' });
+      sh.deleteRow(d.row);
+      return json_({ ok: true });
+    }
+
+    return json_({ ok: false, error: 'Unknown action' });
+  } catch (err) {
+    return json_({ ok: false, error: String(err) });
+  }
+}

@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dhun — Your Music, Your Code</title>
+<meta name="theme-color" content="#f6f3ef">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/img/icon.svg">
+<link rel="apple-touch-icon" href="assets/img/icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/style.css?v=1">
+</head>
+<body>
+<div class="blobs" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="b4"></i></div>
+
+<!-- ============ LOGIN ============ -->
+<section id="view-login" class="view">
+  <div class="login-wrap">
+    <div class="glass card login-card">
+      <img class="logo" src="assets/img/icon.svg" alt="Dhun">
+      <h1>Dhun</h1>
+      <p class="tagline">Your music, your code.</p>
+      <p class="login-hint">Enter your 10-digit code number</p>
+      <div id="codeBoxes" class="code-boxes"></div>
+      <p id="loginError" class="error"></p>
+      <div class="keypad" id="keypad">
+        <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button>
+        <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button>
+        <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button>
+        <button data-k="C" class="fn">C</button><button data-k="0">0</button><button data-k="B" class="fn">⌫</button>
+      </div>
+      <button id="btnLogin" class="btn-accent" disabled>Login</button>
+      <p class="demo-note" id="demoNote"></p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ APP ============ -->
+<section id="view-app" class="view hidden">
+  <header class="topbar">
+    <div class="brand"><img src="assets/img/icon.svg" alt=""><span>Dhun</span></div>
+    <button id="btnAdminTop" class="chip hidden">🛠 Admin</button>
+    <button id="btnProfileTop" class="avatar-btn" title="Profile">👤</button>
+  </header>
+
+  <main id="pages">
+    <!-- HOME -->
+    <div class="page" id="page-home">
+      <h2 id="greeting">Hello 👋</h2>
+      <p class="sub" id="homeSub">What do you want to hear today?</p>
+      <div id="recentRow" class="shelf-wrap hidden">
+        <h3>Recently played</h3>
+        <div class="shelf" id="recentShelf"></div>
+      </div>
+      <div class="shelf-wrap">
+        <h3>Trending in India</h3>
+        <div class="shelf" id="trendShelf"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
+      </div>
+      <div class="shelf-wrap">
+        <h3>Top Hindi songs</h3>
+        <div class="list" id="hindiList"><div class="skel-row"></div><div class="skel-row"></div><div class="skel-row"></div></div>
+      </div>
+      <div class="shelf-wrap">
+        <h3>Punjabi hits</h3>
+        <div class="shelf" id="punjabiShelf"></div>
+      </div>
+      <div class="shelf-wrap">
+        <h3>Romantic mood</h3>
+        <div class="shelf" id="romanticShelf"></div>
+      </div>
+    </div>
+
+    <!-- SEARCH -->
+    <div class="page hidden" id="page-search">
+      <h2>Search</h2>
+      <p class="sub">Every song on YouTube — no ads.</p>
+      <div class="glass searchbar">
+        <span>🔍</span>
+        <input id="searchInput" type="search" placeholder="Songs, artists, albums…" autocomplete="off">
+        <button id="btnSearch" class="btn-small">Search</button>
+      </div>
+      <div class="chips" id="quickChips">
+        <button class="chip">Arijit Singh</button><button class="chip">Sidhu Moose Wala</button>
+        <button class="chip">Shreya Ghoshal</button><button class="chip">AP Dhillon</button>
+        <button class="chip">Lo-fi Hindi</button><button class="chip">90s Bollywood</button>
+        <button class="chip">Punjabi Pop</button><button class="chip">Kishore Kumar</button>
+      </div>
+      <div class="list" id="searchResults"></div>
+    </div>
+
+    <!-- LIBRARY -->
+    <div class="page hidden" id="page-library">
+      <h2>Your Library</h2>
+      <p class="sub">Liked songs and your playlists.</p>
+      <div class="glass lib-card" id="likedCard">
+        <div class="lib-ic">💜</div>
+        <div><b>Liked Songs</b><small id="likedCount">0 songs</small></div>
+        <span class="chev">›</span>
+      </div>
+      <div class="row-head"><h3>Playlists</h3><button class="btn-small" id="btnNewPlaylist">＋ New</button></div>
+      <div id="playlistList"></div>
+      <div class="row-head"><h3>Recently played</h3></div>
+      <div class="list" id="recentList"></div>
+    </div>
+
+    <!-- PLAYLIST DETAIL -->
+    <div class="page hidden" id="page-playlist">
+      <button class="back-btn" id="plBack">‹ Back</button>
+      <h2 id="plTitle">Playlist</h2>
+      <p class="sub" id="plSub"></p>
+      <div class="pl-actions">
+        <button class="btn-accent small" id="plPlayAll">▶ Play all</button>
+        <button class="btn-glass small hidden" id="plDelete">Delete playlist</button>
+      </div>
+      <div class="list" id="plTracks"></div>
+    </div>
+
+    <!-- PROFILE -->
+    <div class="page hidden" id="page-profile">
+      <h2>Profile</h2>
+      <div class="glass card profile-card">
+        <div class="avatar-big">👤</div>
+        <div>
+          <b id="profName">User</b>
+          <small id="profCode"></small>
+          <small id="profDevice"></small>
+        </div>
+      </div>
+      <div class="glass menu">
+        <button id="menuAdmin" class="menu-row hidden"><span>🛠</span> Admin Panel <i>›</i></button>
+        <button id="menuBackend" class="menu-row"><span>🔗</span> Backend Connection <i>›</i></button>
+        <button id="menuInstance" class="menu-row"><span>📡</span> Music Server <i id="instName">auto</i></button>
+        <button id="menuLogout" class="menu-row danger"><span>🚪</span> Logout <i>›</i></button>
+      </div>
+      <p class="foot-note">Dhun trial build · Songs stream from YouTube without ads.<br>One code works on one device at a time.</p>
+    </div>
+
+    <!-- ADMIN -->
+    <div class="page hidden" id="page-admin">
+      <button class="back-btn" id="adminBack">‹ Back</button>
+      <h2>Admin Panel</h2>
+      <p class="sub">Create login codes for the people you want to add.</p>
+      <div class="glass card">
+        <h3 class="card-h">Create a new code</h3>
+        <label class="fld"><span>Person's name</span><input id="newCodeName" placeholder="e.g. Rahul"></label>
+        <label class="fld"><span>Code (leave blank = auto-generate)</span><input id="newCodeValue" inputmode="numeric" maxlength="10" placeholder="10-digit code"></label>
+        <button class="btn-accent" id="btnCreateCode">Create Code</button>
+        <p class="ok" id="createMsg"></p>
+      </div>
+      <h3 class="sec-h">All codes</h3>
+      <div id="codeList"></div>
+    </div>
+  </main>
+
+  <!-- MINI PLAYER -->
+  <div id="miniPlayer" class="glass hidden">
+    <img id="mpThumb" alt="">
+    <div class="mp-info"><b id="mpTitle">—</b><small id="mpArtist">—</small></div>
+    <button id="mpLike" class="icon-btn">🤍</button>
+    <button id="mpPlay" class="play-btn">▶</button>
+    <button id="mpNext" class="icon-btn">⏭</button>
+    <div class="mp-progress"><i id="mpBar"></i></div>
+  </div>
+
+  <!-- BOTTOM NAV -->
+  <nav class="glass nav">
+    <button data-nav="home" class="nav-btn active"><span>🏠</span><small>Home</small></button>
+    <button data-nav="search" class="nav-btn"><span>🔍</span><small>Search</small></button>
+    <button data-nav="library" class="nav-btn"><span>🎵</span><small>Library</small></button>
+    <button data-nav="profile" class="nav-btn"><span>👤</span><small>Profile</small></button>
+  </nav>
+</section>
+
+<!-- ============ FULL PLAYER ============ -->
+<div id="player" class="hidden">
+  <div class="player-bg" id="playerBg"></div>
+  <div class="player-inner">
+    <div class="player-top">
+      <button id="plClose" class="icon-btn glass-btn">⌄</button>
+      <div class="player-top-t"><small>PLAYING FROM</small><b id="plSource">Dhun</b></div>
+      <button id="plQueueBtn" class="icon-btn glass-btn">☰</button>
+    </div>
+    <div class="glass art-frame"><img id="plArt" alt=""></div>
+    <div class="pl-meta">
+      <div class="pl-titles"><b id="plTitle2">—</b><small id="plArtist2">—</small></div>
+      <button id="plLike" class="icon-btn big">🤍</button>
+    </div>
+    <input type="range" id="plSeek" min="0" max="1000" value="0">
+    <div class="pl-times"><span id="plCur">0:00</span><span id="plDur">0:00</span></div>
+    <div class="pl-controls">
+      <button id="plShuffle" class="icon-btn toggle">🔀</button>
+      <button id="plPrev" class="icon-btn big">⏮</button>
+      <button id="plPlay" class="play-btn xl">▶</button>
+      <button id="plNext" class="icon-btn big">⏭</button>
+      <button id="plRepeat" class="icon-btn toggle">🔁</button>
+    </div>
+    <div class="pl-extra">
+      <span>🔈</span><input type="range" id="plVol" min="0" max="100" value="90"><span>🔊</span>
+      <button id="plAddTo" class="btn-glass small">＋ Playlist</button>
+    </div>
+    <div id="queueBox" class="glass hidden">
+      <h4>Up next</h4>
+      <div class="list" id="queueList"></div>
+      <h4>You might also like</h4>
+      <div class="list" id="relatedList"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ MODALS / TOAST ============ -->
+<div id="modal" class="modal hidden"><div class="glass card modal-card" id="modalCard"></div></div>
+<div id="toast" class="hidden"></div>
+<audio id="audio" preload="auto"></audio>
+
+<script src="assets/js/config.js?v=1"></script>
+<script src="assets/js/api.js?v=1"></script>
+<script src="assets/js/app.js?v=1"></script>
+</body>
+</html>

@@ -1,0 +1,55 @@
+# 🎵 Dhun — Your Music, Your Code
+
+A personal music app with a **Glassmorphism** UI and a Spotify-like experience.
+Songs stream from YouTube **without ads**. There are no usernames and no
+passwords — you log in with a **unique 10-digit code number**.
+
+## How it works
+
+- **Code login only.** Enter your 10-digit code on the keypad screen. Nothing
+  else to remember, no "forgot password".
+- **One code = one device.** Logging in on a second device automatically logs
+  out the first one (the newest login always wins).
+- **Admin account.** The admin code unlocks an **Admin Panel** inside the app
+  (Profile → Admin Panel) where the owner can:
+  - create new codes for people they want to add,
+  - see which code is logged in on which device,
+  - revoke a code, log out a device, or delete a code.
+- **Library.** Liked songs, your own playlists, recently played — saved per code.
+- **Player.** Full player with queue, related songs (autoplay), shuffle,
+  repeat, seek and volume — plus phone lock-screen controls.
+
+## Trial / demo mode (default)
+
+Out of the box the app runs in demo mode — codes are stored on the device
+itself so the complete flow can be tested instantly:
+
+| Role  | Code       |
+| ----- | ---------- |
+| Admin | 9000000001 |
+| User  | 9000000002 |
+
+⚠️ Demo codes are visible in the source and stored per-device. Do not share
+real access until the backend below is connected.
+
+## Going real: connect the free backend (2 minutes)
+
+1. Create a Google Sheet with a tab named `Codes` and the header row:
+   `code | name | role | active | sessionId | device | createdAt | lastLogin`
+2. Add your admin row, e.g. `9000000001 | Your Name | admin | TRUE | | | |`
+3. In the sheet: **Extensions → Apps Script**, paste `backend/Code.gs`, Save.
+4. **Deploy → New deployment → Web app** (Execute as: Me, Access: Anyone),
+   copy the Web App URL.
+5. In Dhun: **Profile → Backend Connection**, paste the URL, Save.
+
+From then on, codes and the one-device rule are enforced by the server for
+all devices. Hosting (this repo / GitHub Pages) and the backend are both free.
+
+## Tech
+
+- Plain HTML/CSS/JS — no build step. Hosted as a static site (GitHub Pages).
+- Music search & streams via public [Piped](https://github.com/TeamPiped/Piped)
+  instances with automatic failover (no API key).
+- PWA: installable on Android and iOS ("Add to Home Screen").
+
+*Personal project. Not affiliated with Spotify or YouTube.*

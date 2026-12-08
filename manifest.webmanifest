@@ -1,0 +1,18 @@
+{
+  "background_color": "#f4f1ec",
+  "description": "Personal music app. Login with your code, stream every song without ads.",
+  "display": "standalone",
+  "icons": [
+    {
+      "src": "assets/img/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "name": "Dhun \u2014 Your Music, Your Code",
+  "scope": ".",
+  "short_name": "Dhun",
+  "start_url": ".",
+  "theme_color": "#f6f3ef"
+}

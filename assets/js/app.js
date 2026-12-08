@@ -1,0 +1,737 @@
+// ===== Dhun app =====
+(function () {
+  'use strict';
+  var $ = function (s) { return document.querySelector(s); };
+  var $$ = function (s) { return Array.prototype.slice.call(document.querySelectorAll(s)); };
+  var BACKEND = (window.DHUN_CONFIG && window.DHUN_CONFIG.BACKEND_URL) || localStorage.getItem('dhun_backend') || '';
+  var DEMO = !BACKEND;
+
+  function deviceName() {
+    var ua = navigator.userAgent || '';
+    var m = ua.match(/\(([^;]+);/);
+    var model = m ? m[1] : (navigator.platform || 'Device');
+    if (/Android/i.test(ua)) { var a = ua.match(/Android[^;]*;\s*([^;)]+)/); model = a ? a[1].trim() : 'Android phone'; }
+    else if (/iPhone|iPad/i.test(ua)) model = 'iPhone/iPad';
+    return model;
+  }
+  function rid(n) { var s = ''; var c = 'abcdef0123456789'; for (var i = 0; i < (n || 16); i++) s += c[Math.floor(Math.random() * c.length)]; return s; }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function fmt(sec) { sec = Math.max(0, Math.floor(sec || 0)); return Math.floor(sec / 60) + ':' + ('0' + (sec % 60)).slice(-2); }
+  var toastTimer = null;
+  function toast(msg, ms) {
+    var t = $('#toast'); t.textContent = msg; t.classList.remove('hidden');
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.classList.add('hidden'); }, ms || 2600);
+  }
+
+  /* ================= Store: codes + sessions =================
+     Demo mode: everything in localStorage on this device.
+     Backend mode: same actions sent to the Apps Script Web App. */
+  var Store = {
+    _codes: function () {
+      var raw = localStorage.getItem('dhun_codes');
+      if (!raw) {
+        var seed = [
+          { code: '9000000001', name: 'Admin', role: 'admin', active: true, sessionId: '', device: '', createdAt: Date.now(), lastLogin: 0 },
+          { code: '9000000002', name: 'Demo User', role: 'user', active: true, sessionId: '', device: '', createdAt: Date.now(), lastLogin: 0 }
+        ];
+        localStorage.setItem('dhun_codes', JSON.stringify(seed));
+        return seed;
+      }
+      try { return JSON.parse(raw); } catch (e) { return []; }
+    },
+    _saveCodes: function (c) { localStorage.setItem('dhun_codes', JSON.stringify(c)); },
+    _call: function (action, payload) {
+      payload = payload || {}; payload.action = action;
+      return fetch(BACKEND, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) })
+        .then(function (r) { return r.json(); });
+    },
+    login: function (code) {
+      if (!DEMO) return Store._call('login', { code: code, device: deviceName() });
+      var codes = Store._codes();
+      var rec = null;
+      codes.forEach(function (c) { if (c.code === code) rec = c; });
+      if (!rec) return Promise.resolve({ ok: false, error: 'Invalid code. Please check and try again.' });
+      if (!rec.active) return Promise.resolve({ ok: false, error: 'This code has been deactivated by the admin.' });
+      rec.sessionId = rid(20); rec.device = deviceName(); rec.lastLogin = Date.now();
+      Store._saveCodes(codes);
+      return Promise.resolve({ ok: true, name: rec.name, role: rec.role, sessionId: rec.sessionId });
+    },
+    validate: function (code, sessionId) {
+      if (!DEMO) return Store._call('validate', { code: code, sessionId: sessionId });
+      var rec = null;
+      Store._codes().forEach(function (c) { if (c.code === code) rec = c; });
+      return Promise.resolve({ ok: !!(rec && rec.active && rec.sessionId && rec.sessionId === sessionId) });
+    },
+    logout: function (code, sessionId) {
+      if (!DEMO) return Store._call('logout', { code: code, sessionId: sessionId }).catch(function () { });
+      var codes = Store._codes();
+      codes.forEach(function (c) { if (c.code === code && c.sessionId === sessionId) { c.sessionId = ''; c.device = ''; } });
+      Store._saveCodes(codes);
+      return Promise.resolve({ ok: true });
+    },
+    listCodes: function (code, sessionId) {
+      if (!DEMO) return Store._call('adminList', { code: code, sessionId: sessionId });
+      return Promise.resolve({ ok: true, codes: Store._codes() });
+    },
+    createCode: function (code, sessionId, name, newCode) {
+      if (!DEMO) return Store._call('adminCreate', { code: code, sessionId: sessionId, name: name, newCode: newCode });
+      var codes = Store._codes();
+      var exists = codes.some(function (c) { return c.code === newCode; });
+      if (exists) return Promise.resolve({ ok: false, error: 'This code already exists.' });
+      codes.push({ code: newCode, name: name || 'User', role: 'user', active: true, sessionId: '', device: '', createdAt: Date.now(), lastLogin: 0 });
+      Store._saveCodes(codes);
+      return Promise.resolve({ ok: true });
+    },
+    setActive: function (code, sessionId, target, active) {
+      if (!DEMO) return Store._call('adminSetActive', { code: code, sessionId: sessionId, target: target, active: active });
+      var codes = Store._codes();
+      codes.forEach(function (c) { if (c.code === target) { c.active = active; if (!active) { c.sessionId = ''; c.device = ''; } } });
+      Store._saveCodes(codes);
+      return Promise.resolve({ ok: true });
+    },
+    kick: function (code, sessionId, target) {
+      if (!DEMO) return Store._call('adminKick', { code: code, sessionId: sessionId, target: target });
+      var codes = Store._codes();
+      codes.forEach(function (c) { if (c.code === target) { c.sessionId = ''; c.device = ''; } });
+      Store._saveCodes(codes);
+      return Promise.resolve({ ok: true });
+    },
+    remove: function (code, sessionId, target) {
+      if (!DEMO) return Store._call('adminDelete', { code: code, sessionId: sessionId, target: target });
+      Store._saveCodes(Store._codes().filter(function (c) { return c.code !== target; }));
+      return Promise.resolve({ ok: true });
+    }
+  };
+
+  /* ================= Session + per-user data ================= */
+  var session = null; // {code, sessionId, name, role}
+  try { session = JSON.parse(localStorage.getItem('dhun_session') || 'null'); } catch (e) { session = null; }
+
+  function userData() {
+    var all = {};
+    try { all = JSON.parse(localStorage.getItem('dhun_data') || '{}'); } catch (e) { }
+    if (!session) return { liked: [], playlists: [], recent: [] };
+    if (!all[session.code]) all[session.code] = { liked: [], playlists: [], recent: [] };
+    return all[session.code];
+  }
+  function saveUserData(d) {
+    var all = {};
+    try { all = JSON.parse(localStorage.getItem('dhun_data') || '{}'); } catch (e) { }
+    all[session.code] = d;
+    localStorage.setItem('dhun_data', JSON.stringify(all));
+  }
+  var trackReg = {};
+  function reg(t) { if (t && t.id) trackReg[t.id] = t; return t; }
+  function regList(list) { (list || []).forEach(reg); return list; }
+
+  /* ================= Login screen ================= */
+  var entered = '';
+  function renderBoxes() {
+    var box = $('#codeBoxes'); box.innerHTML = '';
+    for (var i = 0; i < 10; i++) {
+      var b = document.createElement('i');
+      b.textContent = entered[i] || '•';
+      if (entered[i]) b.className = 'on';
+      box.appendChild(b);
+    }
+    $('#btnLogin').disabled = entered.length !== 10;
+  }
+  function keyPress(k) {
+    if (k === 'C') entered = '';
+    else if (k === 'B') entered = entered.slice(0, -1);
+    else if (/^\d$/.test(k) && entered.length < 10) entered += k;
+    $('#loginError').textContent = '';
+    renderBoxes();
+  }
+  $('#keypad').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    keyPress(b.getAttribute('data-k'));
+  });
+  document.addEventListener('keydown', function (e) {
+    if ($('#view-login').classList.contains('hidden')) return;
+    if (/^\d$/.test(e.key)) keyPress(e.key);
+    else if (e.key === 'Backspace') keyPress('B');
+    else if (e.key === 'Enter' && entered.length === 10) doLogin();
+  });
+  $('#btnLogin').addEventListener('click', doLogin);
+
+  function doLogin() {
+    var btn = $('#btnLogin'); btn.disabled = true; btn.textContent = 'Checking…';
+    Store.login(entered).then(function (res) {
+      btn.textContent = 'Login';
+      if (!res.ok) { $('#loginError').textContent = res.error || 'Login failed.'; btn.disabled = false; return; }
+      session = { code: entered, sessionId: res.sessionId, name: res.name, role: res.role };
+      localStorage.setItem('dhun_session', JSON.stringify(session));
+      entered = ''; renderBoxes();
+      enterApp();
+      toast('Welcome, ' + res.name + ' 🎵');
+    }).catch(function () {
+      btn.textContent = 'Login'; btn.disabled = false;
+      $('#loginError').textContent = 'Network problem. Please try again.';
+    });
+  }
+
+  var heartbeat = null;
+  function startHeartbeat() {
+    stopHeartbeat();
+    heartbeat = setInterval(checkSession, 15000);
+  }
+  function stopHeartbeat() { if (heartbeat) clearInterval(heartbeat); heartbeat = null; }
+  function checkSession() {
+    if (!session) return;
+    Store.validate(session.code, session.sessionId).then(function (res) {
+      if (!res.ok) forceLogout();
+    }).catch(function () { });
+  }
+  // Same-browser demo of the one-device rule: another tab logging in with the
+  // same code replaces the stored session and this tab gets logged out.
+  window.addEventListener('storage', function (e) {
+    if (!session) return;
+    if (e.key === 'dhun_codes' || e.key === 'dhun_session') checkSession();
+  });
+
+  function forceLogout() {
+    if (!session) return;
+    session = null;
+    localStorage.removeItem('dhun_session');
+    stopHeartbeat();
+    stopAudio();
+    $('#view-app').classList.add('hidden');
+    $('#player').classList.add('hidden');
+    $('#view-login').classList.remove('hidden');
+    showModal('<h3>Logged out</h3><p style="font-weight:600;color:var(--ink2);line-height:1.55">This code was used to log in on another device, so this device has been logged out.<br><br>One code works on only one device at a time.</p><br><button class="btn-accent" onclick="document.getElementById(\'modal\').classList.add(\'hidden\')">OK</button>');
+  }
+  function doLogout() {
+    if (session) Store.logout(session.code, session.sessionId);
+    session = null;
+    localStorage.removeItem('dhun_session');
+    stopHeartbeat(); stopAudio();
+    $('#view-app').classList.add('hidden');
+    $('#player').classList.add('hidden');
+    $('#view-login').classList.remove('hidden');
+    showPage('home');
+  }
+
+  /* ================= Navigation ================= */
+  var currentPage = 'home';
+  function showPage(p) {
+    currentPage = p;
+    $$('.page').forEach(function (pg) { pg.classList.add('hidden'); });
+    var el = $('#page-' + p); if (el) el.classList.remove('hidden');
+    $$('.nav-btn').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-nav') === p); });
+    window.scrollTo({ top: 0 });
+    if (p === 'library') renderLibrary();
+    if (p === 'profile') renderProfile();
+    if (p === 'admin') renderAdmin();
+  }
+  $$('.nav-btn').forEach(function (b) {
+    b.addEventListener('click', function () { showPage(b.getAttribute('data-nav')); });
+  });
+  $('#btnProfileTop').addEventListener('click', function () { showPage('profile'); });
+  $('#btnAdminTop').addEventListener('click', function () { showPage('admin'); });
+  $('#adminBack').addEventListener('click', function () { showPage('profile'); });
+  $('#plBack').addEventListener('click', function () { showPage('library'); });
+
+  function enterApp() {
+    $('#view-login').classList.add('hidden');
+    $('#view-app').classList.remove('hidden');
+    var isAdmin = session && session.role === 'admin';
+    $('#btnAdminTop').classList.toggle('hidden', !isAdmin);
+    $('#menuAdmin').classList.toggle('hidden', !isAdmin);
+    var hr = new Date().getHours();
+    $('#greeting').textContent = (hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening') + ', ' + (session ? session.name : '') + ' 👋';
+    startHeartbeat();
+    checkSession();
+    showPage('home');
+    loadHome();
+    restoreMini();
+  }
+
+  /* ================= Track rows / shelves ================= */
+  function rowHTML(t, opts) {
+    opts = opts || {};
+    var d = userData();
+    var liked = d.liked.some(function (x) { return x.id === t.id; });
+    var playing = Player.current && Player.current.id === t.id;
+    return '<div class="trow' + (playing ? ' playing' : '') + '" data-play="' + t.id + '">' +
+      '<img src="' + esc(t.thumb) + '" alt="" loading="lazy">' +
+      '<div class="tt"><b>' + esc(t.title) + '</b><small>' + esc(t.artist || 'YouTube') + '</small></div>' +
+      (t.duration ? '<span class="dur">' + fmt(t.duration) + '</span>' : '') +
+      '<span class="row-act">' +
+      '<button class="icon-btn" data-like="' + t.id + '">' + (liked ? '💜' : '🤍') + '</button>' +
+      (opts.removeFrom ? '<button class="icon-btn" data-remove="' + t.id + '">✕</button>' : '<button class="icon-btn" data-addto="' + t.id + '">＋</button>') +
+      '</span></div>';
+  }
+  function shelfHTML(t) {
+    return '<div class="scard" data-play="' + t.id + '"><img src="' + esc(t.thumb) + '" alt="" loading="lazy"><b>' + esc(t.title) + '</b><small>' + esc(t.artist || 'YouTube') + '</small></div>';
+  }
+  function renderList(el, tracks, opts) {
+    if (!tracks || !tracks.length) { el.innerHTML = '<p class="empty">Nothing here yet.</p>'; return; }
+    regList(tracks);
+    el.innerHTML = tracks.map(function (t) { return rowHTML(t, opts); }).join('');
+  }
+  function renderShelf(el, tracks) {
+    if (!tracks || !tracks.length) { el.innerHTML = '<p class="empty">Could not load. Check connection.</p>'; return; }
+    regList(tracks);
+    el.innerHTML = tracks.map(shelfHTML).join('');
+  }
+  // Global click delegation for track rows, likes, add-to-playlist, shelf cards.
+  document.addEventListener('click', function (e) {
+    var like = e.target.closest('[data-like]');
+    if (like) { e.stopPropagation(); toggleLike(like.getAttribute('data-like')); return; }
+    var add = e.target.closest('[data-addto]');
+    if (add) { e.stopPropagation(); openPlaylistPicker(add.getAttribute('data-addto')); return; }
+    var rem = e.target.closest('[data-remove]');
+    if (rem) { e.stopPropagation(); removeFromCurrentList(rem.getAttribute('data-remove')); return; }
+    var play = e.target.closest('[data-play]');
+    if (play) {
+      var id = play.getAttribute('data-play');
+      var t = trackReg[id]; if (!t) return;
+      var container = play.closest('[data-queue]') || play.parentElement;
+      var ids = Array.prototype.map.call(container.querySelectorAll('[data-play]'), function (n) { return n.getAttribute('data-play'); });
+      var queue = ids.map(function (x) { return trackReg[x]; }).filter(Boolean);
+      var idx = ids.indexOf(id);
+      var src = container.getAttribute('data-source') || 'Dhun';
+      Player.play(t, queue.length ? queue : [t], idx >= 0 ? idx : 0, src);
+    }
+  });
+
+  /* ================= Home ================= */
+  var homeLoaded = false;
+  function loadHome() {
+    var d = userData();
+    if (d.recent && d.recent.length) {
+      $('#recentRow').classList.remove('hidden');
+      var rc = $('#recentShelf'); rc.setAttribute('data-source', 'Recently played');
+      renderShelf(rc, d.recent.slice(0, 12));
+      renderList($('#recentList'), d.recent.slice(0, 10));
+    }
+    if (homeLoaded) return;
+    homeLoaded = true;
+    var ts = $('#trendShelf'); ts.setAttribute('data-source', 'Trending in India');
+    DhunAPI.trending().then(function (list) { renderShelf(ts, list.slice(0, 14)); })
+      .catch(function () { ts.innerHTML = '<p class="empty">Could not load trending. Check connection.</p>'; });
+    var hl = $('#hindiList'); hl.setAttribute('data-source', 'Top Hindi Songs');
+    DhunAPI.search('Top Hindi Songs 2025', 'music_songs').then(function (list) { renderList(hl, list.slice(0, 8)); })
+      .catch(function () { hl.innerHTML = '<p class="empty">Could not load. Check connection.</p>'; });
+    var ps = $('#punjabiShelf'); ps.setAttribute('data-source', 'Punjabi Hits');
+    DhunAPI.search('Latest Punjabi Songs 2025', 'music_songs').then(function (list) { renderShelf(ps, list.slice(0, 12)); }).catch(function () { });
+    var rs = $('#romanticShelf'); rs.setAttribute('data-source', 'Romantic Mood');
+    DhunAPI.search('Romantic Hindi Songs', 'music_songs').then(function (list) { renderShelf(rs, list.slice(0, 12)); }).catch(function () { });
+  }
+
+  /* ================= Search ================= */
+  var searchBusy = false;
+  function doSearch(q) {
+    q = (q || '').trim(); if (!q || searchBusy) return;
+    searchBusy = true;
+    var el = $('#searchResults');
+    el.setAttribute('data-source', 'Search: ' + q);
+    el.innerHTML = '<div class="skel-row"></div><div class="skel-row"></div><div class="skel-row"></div>';
+    DhunAPI.search(q, 'music_songs').then(function (list) {
+      searchBusy = false;
+      if (!list.length) { el.innerHTML = '<p class="empty">No songs found for “' + esc(q) + '”.</p>'; return; }
+      renderList(el, list.slice(0, 30));
+    }).catch(function () {
+      searchBusy = false;
+      el.innerHTML = '<p class="empty">Music server is busy. Please try again in a moment.</p>';
+    });
+  }
+  $('#btnSearch').addEventListener('click', function () { doSearch($('#searchInput').value); });
+  $('#searchInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') doSearch(e.target.value); });
+  $('#quickChips').addEventListener('click', function (e) {
+    var b = e.target.closest('.chip'); if (!b) return;
+    $('#searchInput').value = b.textContent.trim();
+    doSearch(b.textContent);
+  });
+
+  /* ================= Library / playlists ================= */
+  var listCtx = { type: 'liked', id: null };
+  function renderLibrary() {
+    var d = userData();
+    $('#likedCount').textContent = d.liked.length + (d.liked.length === 1 ? ' song' : ' songs');
+    var pl = $('#playlistList');
+    if (!d.playlists.length) pl.innerHTML = '<p class="empty">No playlists yet. Create one!</p>';
+    else pl.innerHTML = d.playlists.map(function (p) {
+      return '<div class="glass lib-card" data-openpl="' + p.id + '" style="margin-bottom:10px"><div class="lib-ic" style="background:linear-gradient(145deg,#ffb35e,#ff7a3d)">🎶</div><div><b>' + esc(p.name) + '</b><small>' + p.tracks.length + ' songs</small></div><span class="chev">›</span></div>';
+    }).join('');
+    Array.prototype.forEach.call(pl.querySelectorAll('[data-openpl]'), function (n) {
+      n.addEventListener('click', function () { openPlaylist('playlist', n.getAttribute('data-openpl')); });
+    });
+    renderList($('#recentList'), (d.recent || []).slice(0, 10));
+    var rl = $('#recentList'); rl.setAttribute('data-source', 'Recently played');
+  }
+  $('#likedCard').addEventListener('click', function () { openPlaylist('liked', null); });
+  function openPlaylist(type, id) {
+    listCtx = { type: type, id: id };
+    var d = userData();
+    var tracks, title, sub;
+    if (type === 'liked') { tracks = d.liked; title = '💜 Liked Songs'; sub = tracks.length + ' songs'; $('#plDelete').classList.add('hidden'); }
+    else {
+      var p = d.playlists.filter(function (x) { return x.id === id; })[0];
+      if (!p) return;
+      tracks = p.tracks; title = p.name; sub = tracks.length + ' songs'; $('#plDelete').classList.remove('hidden');
+    }
+    $('#plTitle').textContent = title;
+    $('#plSub').textContent = sub;
+    var el = $('#plTracks');
+    el.setAttribute('data-source', title);
+    renderList(el, tracks, { removeFrom: true });
+    showPage('playlist');
+  }
+  function removeFromCurrentList(tid) {
+    var d = userData();
+    if (listCtx.type === 'liked') d.liked = d.liked.filter(function (x) { return x.id !== tid; });
+    else {
+      var p = d.playlists.filter(function (x) { return x.id === listCtx.id; })[0];
+      if (p) p.tracks = p.tracks.filter(function (x) { return x.id !== tid; });
+    }
+    saveUserData(d);
+    openPlaylist(listCtx.type, listCtx.id);
+    refreshLikeIcons();
+  }
+  $('#plPlayAll').addEventListener('click', function () {
+    var d = userData();
+    var tracks = listCtx.type === 'liked' ? d.liked : (d.playlists.filter(function (x) { return x.id === listCtx.id; })[0] || {}).tracks;
+    if (tracks && tracks.length) Player.play(tracks[0], tracks, 0, $('#plTitle').textContent);
+  });
+  $('#plDelete').addEventListener('click', function () {
+    var d = userData();
+    d.playlists = d.playlists.filter(function (x) { return x.id !== listCtx.id; });
+    saveUserData(d); toast('Playlist deleted'); showPage('library');
+  });
+  $('#btnNewPlaylist').addEventListener('click', function () {
+    showModal('<h3>New playlist</h3><label class="fld"><span>Playlist name</span><input id="npName" placeholder="My favourites"></label><button class="btn-accent" id="npCreate">Create</button>');
+    $('#npCreate').addEventListener('click', function () {
+      var name = $('#npName').value.trim(); if (!name) return;
+      var d = userData();
+      d.playlists.push({ id: rid(8), name: name, tracks: [] });
+      saveUserData(d); hideModal(); renderLibrary(); toast('Playlist created 🎶');
+    });
+  });
+
+  function toggleLike(tid) {
+    var t = trackReg[tid]; if (!t) return;
+    var d = userData();
+    var i = -1;
+    d.liked.forEach(function (x, ix) { if (x.id === tid) i = ix; });
+    if (i >= 0) { d.liked.splice(i, 1); toast('Removed from Liked Songs'); }
+    else { d.liked.unshift(t); toast('Added to Liked Songs 💜'); }
+    saveUserData(d);
+    refreshLikeIcons();
+    if (currentPage === 'library') renderLibrary();
+  }
+  function refreshLikeIcons() {
+    var d = userData();
+    $$('[data-like]').forEach(function (b) {
+      var on = d.liked.some(function (x) { return x.id === b.getAttribute('data-like'); });
+      b.textContent = on ? '💜' : '🤍';
+    });
+    if (Player.current) {
+      var on2 = d.liked.some(function (x) { return x.id === Player.current.id; });
+      $('#mpLike').textContent = on2 ? '💜' : '🤍';
+      $('#plLike').textContent = on2 ? '💜' : '🤍';
+    }
+  }
+  function openPlaylistPicker(tid) {
+    var t = trackReg[tid]; if (!t) return;
+    var d = userData();
+    var rows = d.playlists.map(function (p) {
+      return '<button class="menu-row" data-pick="' + p.id + '"><span>🎶</span> ' + esc(p.name) + ' <i>' + p.tracks.length + '</i></button>';
+    }).join('') || '<p class="empty">No playlists yet.</p>';
+    showModal('<h3>Add to playlist</h3>' + rows + '<button class="menu-row" id="pickNew"><span>＋</span> New playlist</button>');
+    $$('#modalCard [data-pick]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var dd = userData();
+        var p = dd.playlists.filter(function (x) { return x.id === b.getAttribute('data-pick'); })[0];
+        if (p && !p.tracks.some(function (x) { return x.id === tid; })) { p.tracks.push(t); saveUserData(dd); }
+        hideModal(); toast('Added to ' + (p ? p.name : 'playlist') + ' 🎶');
+      });
+    });
+    $('#pickNew').addEventListener('click', function () {
+      hideModal(); $('#btnNewPlaylist').click();
+    });
+  }
+
+  /* ================= Modal ================= */
+  function showModal(html) { $('#modalCard').innerHTML = html; $('#modal').classList.remove('hidden'); }
+  function hideModal() { $('#modal').classList.add('hidden'); }
+  $('#modal').addEventListener('click', function (e) { if (e.target === e.currentTarget) hideModal(); });
+
+  /* ================= Profile ================= */
+  function renderProfile() {
+    if (!session) return;
+    $('#profName').textContent = session.name + (session.role === 'admin' ? ' (Admin)' : '');
+    $('#profCode').textContent = 'Code: ' + session.code.slice(0, 3) + '••••' + session.code.slice(-2);
+    $('#profDevice').textContent = 'Device: ' + deviceName();
+    $('#instName').textContent = DhunAPI.instanceName();
+  }
+  $('#menuAdmin').addEventListener('click', function () { showPage('admin'); });
+  $('#menuLogout').addEventListener('click', doLogout);
+  $('#menuInstance').addEventListener('click', function () {
+    localStorage.removeItem('dhun_instance');
+    toast('Music server reset to Auto');
+    setTimeout(function () { renderProfile(); }, 300);
+  });
+  $('#menuBackend').addEventListener('click', function () {
+    var status = DEMO
+      ? '<p style="font-weight:600;color:var(--ink2);line-height:1.55">Currently in <b>TRIAL / DEMO mode</b>: codes and sessions are stored only on this device, so the one-device rule works per device/browser for testing the full flow.<br><br>For real multi-device enforcement, deploy the free Apps Script backend from the <b>backend</b> folder of this repo (2-minute setup, same as StuDy) and paste its URL below.</p>'
+      : '<p style="font-weight:600;color:var(--ink2)">Connected to your backend:<br><b style="word-break:break-all">' + esc(BACKEND) + '</b></p>';
+    showModal('<h3>Backend Connection</h3>' + status + '<br><label class="fld"><span>Backend URL (Apps Script Web App)</span><input id="beUrl" placeholder="https://script.google.com/macros/s/…" value="' + esc(BACKEND) + '"></label><button class="btn-accent" id="beSave">Save &amp; Reload</button>');
+    $('#beSave').addEventListener('click', function () {
+      var v = $('#beUrl').value.trim();
+      if (v) localStorage.setItem('dhun_backend', v); else localStorage.removeItem('dhun_backend');
+      doLogout();
+      location.reload();
+    });
+  });
+
+  /* ================= Player ================= */
+  var audio = $('#audio');
+  var Player = {
+    current: null, queue: [], index: -1, shuffle: false, repeat: 0, source: 'Dhun', related: [], loading: false,
+    play: function (track, queue, index, source) {
+      Player.queue = queue || [track];
+      Player.index = (typeof index === 'number') ? index : 0;
+      Player.source = source || 'Dhun';
+      Player.load(track);
+    },
+    load: function (track) {
+      if (!track) return;
+      Player.current = reg(track);
+      Player.loading = true;
+      updatePlayerUI();
+      openMini();
+      DhunAPI.streams(track.id).then(function (s) {
+        Player.loading = false;
+        if (!s.audio) { toast('Could not load this song. Trying next…'); return Player.next(true); }
+        if (s.title) { Player.current.title = s.title; }
+        if (s.artist) { Player.current.artist = s.artist; }
+        if (s.thumb) { Player.current.thumb = s.thumb; }
+        audio.src = s.audio;
+        audio.play().catch(function () { });
+        Player.related = regList(s.related || []);
+        renderQueue();
+        updatePlayerUI();
+        pushRecent(Player.current);
+      }).catch(function () {
+        Player.loading = false;
+        toast('Music server busy. Trying next song…');
+        Player.next(true);
+      });
+    },
+    next: function (auto) {
+      if (Player.repeat === 2 && auto) { audio.currentTime = 0; audio.play().catch(function () { }); return; }
+      if (!Player.queue.length) return;
+      var i;
+      if (Player.shuffle && Player.queue.length > 1) {
+        do { i = Math.floor(Math.random() * Player.queue.length); } while (i === Player.index);
+      } else i = Player.index + 1;
+      if (i >= Player.queue.length) {
+        if (Player.repeat === 1) i = 0;
+        else if (Player.related.length) { // keep the music going, Spotify-style autoplay
+          var t = Player.related.shift();
+          Player.queue = [t]; Player.index = 0; Player.load(t); return;
+        } else { stopAudio(); return; }
+      }
+      Player.index = i;
+      Player.load(Player.queue[i]);
+    },
+    prev: function () {
+      if (audio.currentTime > 4 || Player.index <= 0) { audio.currentTime = 0; return; }
+      Player.index -= 1;
+      Player.load(Player.queue[Player.index]);
+    }
+  };
+  window.Player = Player;
+
+  function pushRecent(t) {
+    var d = userData();
+    d.recent = [t].concat(d.recent.filter(function (x) { return x.id !== t.id; })).slice(0, 30);
+    saveUserData(d);
+    var rc = $('#recentShelf');
+    $('#recentRow').classList.remove('hidden');
+    rc.setAttribute('data-source', 'Recently played');
+    renderShelf(rc, d.recent.slice(0, 12));
+  }
+  function stopAudio() {
+    audio.pause();
+    updatePlayButtons();
+  }
+  function openMini() { $('#miniPlayer').classList.remove('hidden'); }
+  function restoreMini() { if (Player.current) openMini(); }
+  function updatePlayButtons() {
+    var ic = audio.paused ? '▶' : '⏸';
+    $('#mpPlay').textContent = ic;
+    $('#plPlay').textContent = ic;
+  }
+  function updatePlayerUI() {
+    var t = Player.current; if (!t) return;
+    $('#mpThumb').src = t.thumb; $('#mpTitle').textContent = t.title; $('#mpArtist').textContent = t.artist || '';
+    $('#plArt').src = t.thumb; $('#plTitle2').textContent = t.title; $('#plArtist2').textContent = t.artist || '';
+    $('#plSource').textContent = Player.source;
+    $('#playerBg').style.backgroundImage = 'url(' + t.thumb + ')';
+    document.title = '▶ ' + t.title + ' · Dhun';
+    refreshLikeIcons();
+    highlightPlaying();
+    if ('mediaSession' in navigator) {
+      try {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: t.title, artist: t.artist || '', album: 'Dhun',
+          artwork: [{ src: t.thumb, sizes: '512x512', type: 'image/jpeg' }]
+        });
+        navigator.mediaSession.setActionHandler('play', function () { audio.play(); });
+        navigator.mediaSession.setActionHandler('pause', function () { audio.pause(); });
+        navigator.mediaSession.setActionHandler('previoustrack', function () { Player.prev(); });
+        navigator.mediaSession.setActionHandler('nexttrack', function () { Player.next(); });
+      } catch (e) { }
+    }
+  }
+  function highlightPlaying() {
+    $$('.trow').forEach(function (r) {
+      r.classList.toggle('playing', !!(Player.current && r.getAttribute('data-play') === Player.current.id));
+    });
+  }
+  function renderQueue() {
+    var q = $('#queueList');
+    var upcoming = Player.queue.slice(Player.index + 1);
+    q.setAttribute('data-source', Player.source);
+    if (!upcoming.length) q.innerHTML = '<p class="empty">End of queue — related songs will autoplay.</p>';
+    else {
+      regList(upcoming);
+      q.innerHTML = upcoming.map(function (t) { return rowHTML(t); }).join('');
+      // clicking an "up next" row should jump within the real queue
+      Array.prototype.forEach.call(q.querySelectorAll('[data-play]'), function (n) {
+        n.addEventListener('click', function () {
+          var id = n.getAttribute('data-play');
+          var ix = Player.queue.findIndex(function (x) { return x.id === id; });
+          if (ix >= 0) { Player.index = ix; Player.load(Player.queue[ix]); }
+        });
+      });
+    }
+    var rl = $('#relatedList');
+    rl.setAttribute('data-source', 'You might also like');
+    renderList(rl, Player.related.slice(0, 10));
+  }
+
+  audio.addEventListener('play', updatePlayButtons);
+  audio.addEventListener('pause', updatePlayButtons);
+  audio.addEventListener('ended', function () { Player.next(true); });
+  audio.addEventListener('timeupdate', function () {
+    if (audio.duration) {
+      var p = audio.currentTime / audio.duration;
+      $('#mpBar').style.width = (p * 100) + '%';
+      if (document.activeElement !== $('#plSeek')) $('#plSeek').value = Math.round(p * 1000);
+      $('#plCur').textContent = fmt(audio.currentTime);
+      $('#plDur').textContent = fmt(audio.duration);
+    }
+  });
+  $('#plSeek').addEventListener('input', function () {
+    if (audio.duration) { audio.currentTime = (this.value / 1000) * audio.duration; $('#plCur').textContent = fmt(audio.currentTime); }
+  });
+  $('#plVol').addEventListener('input', function () {
+    audio.volume = this.value / 100;
+    localStorage.setItem('dhun_vol', this.value);
+  });
+  function togglePlay() { if (audio.paused) audio.play().catch(function () { }); else audio.pause(); }
+  $('#mpPlay').addEventListener('click', function (e) { e.stopPropagation(); togglePlay(); });
+  $('#plPlay').addEventListener('click', togglePlay);
+  $('#mpNext').addEventListener('click', function (e) { e.stopPropagation(); Player.next(); });
+  $('#plNext').addEventListener('click', function () { Player.next(); });
+  $('#plPrev').addEventListener('click', function () { Player.prev(); });
+  $('#mpLike').addEventListener('click', function (e) { e.stopPropagation(); if (Player.current) toggleLike(Player.current.id); });
+  $('#plLike').addEventListener('click', function () { if (Player.current) toggleLike(Player.current.id); });
+  $('#plAddTo').addEventListener('click', function () { if (Player.current) openPlaylistPicker(Player.current.id); });
+  $('#plShuffle').addEventListener('click', function () {
+    Player.shuffle = !Player.shuffle;
+    this.classList.toggle('on', Player.shuffle);
+    toast('Shuffle ' + (Player.shuffle ? 'ON' : 'OFF'));
+  });
+  $('#plRepeat').addEventListener('click', function () {
+    Player.repeat = (Player.repeat + 1) % 3;
+    this.classList.toggle('on', Player.repeat > 0);
+    this.textContent = Player.repeat === 2 ? '🔂' : '🔁';
+    toast(Player.repeat === 0 ? 'Repeat OFF' : Player.repeat === 1 ? 'Repeat ALL' : 'Repeat ONE');
+  });
+  $('#miniPlayer').addEventListener('click', function () { $('#player').classList.remove('hidden'); });
+  $('#plClose').addEventListener('click', function () { $('#player').classList.add('hidden'); });
+  $('#plQueueBtn').addEventListener('click', function () {
+    $('#queueBox').classList.toggle('hidden');
+    if (!$('#queueBox').classList.contains('hidden')) renderQueue();
+  });
+
+  /* ================= Admin ================= */
+  function renderAdmin() {
+    if (!session || session.role !== 'admin') return;
+    Store.listCodes(session.code, session.sessionId).then(function (res) {
+      if (!res.ok) { $('#codeList').innerHTML = '<p class="empty">Could not load codes.</p>'; return; }
+      $('#codeList').innerHTML = res.codes.map(function (c) {
+        var when = c.lastLogin ? new Date(c.lastLogin).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'never';
+        return '<div class="glass code-card">' +
+          '<div class="cc-top"><b>' + esc(c.name) + '</b>' +
+          (c.role === 'admin' ? '<span class="badge adm">ADMIN</span>' : '') +
+          '<span class="badge ' + (c.active ? '' : 'off') + '">' + (c.active ? 'ACTIVE' : 'REVOKED') + '</span></div>' +
+          '<span class="cc-code">' + esc(c.code) + '</span>' +
+          '<small>' + (c.sessionId ? '📱 Logged in on: ' + esc(c.device || 'a device') : '⚪ Not logged in anywhere') + ' · Last login: ' + when + '</small>' +
+          (c.role !== 'admin' ? '<div class="cc-actions">' +
+            (c.active ? '<button data-act="revoke" data-code="' + c.code + '">Revoke</button>' : '<button data-act="activate" data-code="' + c.code + '">Activate</button>') +
+            (c.sessionId ? '<button data-act="kick" data-code="' + c.code + '">Logout device</button>' : '') +
+            '<button class="red" data-act="delete" data-code="' + c.code + '">Delete</button>' +
+            '</div>' : '') +
+          '</div>';
+      }).join('');
+      $$('#codeList [data-act]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          var act = b.getAttribute('data-act'), target = b.getAttribute('data-code');
+          if (act === 'delete' && !confirm('Delete code ' + target + ' permanently?')) return;
+          var p = act === 'revoke' ? Store.setActive(session.code, session.sessionId, target, false)
+            : act === 'activate' ? Store.setActive(session.code, session.sessionId, target, true)
+            : act === 'kick' ? Store.kick(session.code, session.sessionId, target)
+            : Store.remove(session.code, session.sessionId, target);
+          p.then(function () { toast('Done ✅'); renderAdmin(); });
+        });
+      });
+    });
+  }
+  $('#btnCreateCode').addEventListener('click', function () {
+    var name = $('#newCodeName').value.trim();
+    var val = $('#newCodeValue').value.trim();
+    if (val && !/^\d{10}$/.test(val)) { $('#createMsg').textContent = ''; toast('Code must be exactly 10 digits'); return; }
+    if (!val) { val = ''; while (!val || val === '9000000001') { val = String(Math.floor(1000000000 + Math.random() * 9000000000)); } }
+    Store.createCode(session.code, session.sessionId, name, val).then(function (res) {
+      if (!res.ok) { toast(res.error || 'Could not create code'); return; }
+      $('#newCodeName').value = ''; $('#newCodeValue').value = '';
+      $('#createMsg').textContent = '✅ Code created for ' + (name || 'User') + ': ' + val + ' — share it with them.';
+      renderAdmin();
+    });
+  });
+
+  /* ================= Init ================= */
+  function init() {
+    var vol = localStorage.getItem('dhun_vol');
+    if (vol !== null) { audio.volume = vol / 100; $('#plVol').value = vol; } else audio.volume = 0.9;
+    $('#demoNote').innerHTML = DEMO
+      ? 'TRIAL DEMO — try the codes:<br><b>Admin:</b> 9000000001 &nbsp;·&nbsp; <b>User:</b> 9000000002<br><span style="font-size:11px">Demo codes are stored on this device only.</span>'
+      : 'Connected to your private backend.';
+    renderBoxes();
+    if (session && session.code && session.sessionId) {
+      Store.validate(session.code, session.sessionId).then(function (res) {
+        if (res.ok) {
+          // refresh name/role from codes in demo mode
+          if (DEMO) {
+            var rec = null;
+            Store._codes().forEach(function (c) { if (c.code === session.code) rec = c; });
+            if (rec) { session.name = rec.name; session.role = rec.role; }
+          }
+          enterApp();
+        } else {
+          session = null; localStorage.removeItem('dhun_session');
+        }
+      }).catch(function () { enterApp(); });
+    }
+    if (navigator.serviceWorker && navigator.serviceWorker.register) {
+      navigator.serviceWorker.register('sw.js').catch(function () { });
+    }
+  }
+  init();
+})();
