@@ -410,3 +410,7 @@ body.datasaver .trow .tt b,body.datasaver .scard b{font-family:'Fredoka',sans-se
 .btn-primary .spinner,.btn-accent .spinner{width:18px;height:18px;border-radius:50%;border:2.5px solid rgba(255,255,255,.35);border-top-color:#fff;display:inline-block;vertical-align:-3px;margin-right:9px;animation:spin .7s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 .btn-primary.loading,.btn-accent.loading{opacity:.88;pointer-events:none}
+
+/* ===== Queue loading + instant player controls ===== */
+.q-loading{display:flex;align-items:center;justify-content:center;gap:10px;padding:24px 10px;color:var(--ink2);font-weight:800;font-size:14px}
+.spinner-dark{width:18px;height:18px;border-radius:50%;border:2.5px solid rgba(30,27,75,.18);border-top-color:var(--ink);display:inline-block;animation:spin .7s linear infinite}

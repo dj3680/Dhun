@@ -1000,10 +1000,17 @@
     document.body.classList.remove('locked');
   }
   $('#miniPlayer').addEventListener('click', openPlayer);
-  $('#plClose').addEventListener('click', closePlayer);
-  $('#plQueueBtn').addEventListener('click', function () {
-    $('#queueBox').classList.toggle('hidden');
-    if (!$('#queueBox').classList.contains('hidden')) renderQueue();
+  $('#plClose').addEventListener('pointerdown', function (e) { e.preventDefault(); closePlayer(); });
+  $('#plQueueBtn').addEventListener('pointerdown', function (e) {
+    e.preventDefault();
+    var box = $('#queueBox');
+    var willShow = box.classList.contains('hidden');
+    box.classList.toggle('hidden', !willShow);
+    if (willShow) {
+      $('#queueList').innerHTML = '<div class="q-loading"><span class="spinner-dark"></span>Loading line-up…</div>';
+      $('#relatedList').innerHTML = '';
+      setTimeout(renderQueue, 450);
+    }
   });
 
   /* ================= Admin ================= */
