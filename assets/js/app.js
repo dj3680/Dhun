@@ -314,6 +314,7 @@
   /* ================= Navigation ================= */
   var currentPage = 'home';
   function showPage(p) {
+    if (p === 'search') renderQuickChips();
     currentPage = p;
     $$('.page').forEach(function (pg) { pg.classList.add('hidden'); });
     var el = $('#page-' + p); if (el) el.classList.remove('hidden');
@@ -525,6 +526,7 @@
   function doSearch(q) {
     q = (q || '').trim(); if (!q || searchBusy) return;
     hideSuggest();
+    $('#quickChips').classList.add('hidden');   // suggestions hide once a search runs
     $('#searchInput').blur();   // close the keyboard once the search starts
     $('#searchHistory').classList.add('hidden');
     pushSearch(q);
@@ -578,11 +580,46 @@
   $('#quickChips').addEventListener('click', function (e) {
     var b = e.target.closest('.chip'); if (!b) return;
     $('#searchInput').value = b.textContent.trim();
-    doSearch(b.textContent);
+    doSearch(b.getAttribute('data-q') || b.textContent);
   });
+  /* Suggestion chips follow the user's taste: top categories first. */
+  var CAT_CHIPS = {
+    devotional: [['Bhajan', 'Best devotional bhajan songs'], ['Aarti', 'Hindu aarti collection'], ['Hanuman Chalisa', 'Hanuman Chalisa'], ['Shiv Bhakti', 'Shiv bhajan songs']],
+    lofi: [['Lo-fi Hindi', 'Hindi lofi songs'], ['Chill Beats', 'Hindi chill mix songs']],
+    sufi: [['Sufi Songs', 'Best sufi songs collection'], ['Qawwali', 'Best qawwali songs']],
+    old: [['90s Bollywood', '90s Bollywood hits'], ['Kishore Kumar', 'Kishore Kumar songs'], ['Evergreen Hits', 'Evergreen old Hindi songs']],
+    haryanvi: [['Haryanvi Hits', 'Latest Haryanvi songs'], ['Gulzaar Chhaniwala', 'Gulzaar Chhaniwala songs']],
+    punjabi: [['Punjabi Pop', 'Latest Punjabi songs'], ['Sidhu Moose Wala', 'Sidhu Moose Wala songs'], ['AP Dhillon', 'AP Dhillon songs']],
+    sad: [['Sad Songs', 'Sad Hindi songs'], ['Dard Bhare Gaane', 'Dard bhare gaane']],
+    party: [['Party Songs', 'Bollywood party dance songs'], ['Dance Hits', 'Hindi dance songs']],
+    romantic: [['Romantic Hits', 'Romantic Hindi love songs'], ['Arijit Singh', 'Arijit Singh songs'], ['Shreya Ghoshal', 'Shreya Ghoshal songs']],
+    bollywood: [['Latest Bollywood', 'Latest Bollywood songs 2026'], ['New Hindi Songs', 'New Hindi songs 2026'], ['Arijit Singh', 'Arijit Singh songs']]
+  };
+  var DEFAULT_CHIPS = [['Arijit Singh', 'Arijit Singh'], ['Sidhu Moose Wala', 'Sidhu Moose Wala'], ['Shreya Ghoshal', 'Shreya Ghoshal'], ['AP Dhillon', 'AP Dhillon'], ['Lo-fi Hindi', 'Hindi lofi songs'], ['90s Bollywood', '90s Bollywood hits'], ['Punjabi Pop', 'Latest Punjabi songs'], ['Kishore Kumar', 'Kishore Kumar songs']];
+  function renderQuickChips() {
+    var picks = [], seen = {};
+    var cats = [];
+    try { cats = tasteCats().slice(0, 3).map(function (x) { return x.cat; }); } catch (e) { }
+    if (cats.length) {
+      for (var round = 0; round < 4 && picks.length < 8; round++) {
+        cats.forEach(function (c) {
+          var list = CAT_CHIPS[c] || [];
+          if (list[round] && !seen[list[round][0]] && picks.length < 8) { seen[list[round][0]] = 1; picks.push(list[round]); }
+        });
+      }
+    }
+    if (picks.length < 4) { picks = DEFAULT_CHIPS.slice(); }
+    $('#quickChips').innerHTML = picks.map(function (p) {
+      return '<button class="chip" data-q="' + esc(p[1]) + '">' + esc(p[0]) + '</button>';
+    }).join('');
+  }
+  function resetSearchIdle() {
+    $('#quickChips').classList.remove('hidden');
+    $('#searchResults').innerHTML = '';
+  }
   $('#searchInput').addEventListener('focus', renderHistory);
   $('#searchInput').addEventListener('input', function () {
-    if (!this.value.trim()) renderHistory();
+    if (!this.value.trim()) { renderHistory(); resetSearchIdle(); }
     else $('#searchHistory').classList.add('hidden');
   });
 
