@@ -270,6 +270,21 @@
     if (e.key === 'dhun_codes' || e.key === 'dhun_session') checkSession();
   });
 
+  /* ---------- Offline card ---------- */
+  function showOffline() { $('#offlineCard').classList.remove('hidden'); }
+  function hideOffline() { $('#offlineCard').classList.add('hidden'); }
+  window.addEventListener('offline', showOffline);
+  window.addEventListener('online', function () {
+    hideOffline();
+    toast('Back online — the music plays on');
+    if (session) loadHome();
+  });
+  $('#btnRetryNet').addEventListener('click', function () {
+    if (navigator.onLine) { hideOffline(); if (session) loadHome(); }
+    else toast('Still no network');
+  });
+  if (!navigator.onLine) showOffline();
+
   function forceLogout() {
     if (!session) return;
     session = null;
@@ -426,7 +441,7 @@
     homeLoaded = true;
     var ts = $('#trendShelf'); ts.setAttribute('data-source', 'Trending in India');
     DhunAPI.search('Trending Hindi Songs 2025', 'music_songs').then(function (list) { renderShelf(ts, list.slice(0, 14)); })
-      .catch(function () { ts.innerHTML = '<p class="empty">Could not load trending. Check connection.</p>'; });
+      .catch(function () { if (!navigator.onLine) { showOffline(); return; } ts.innerHTML = '<p class="empty">Could not load trending. Check connection.</p>'; });
     var hl = $('#hindiList'); hl.setAttribute('data-source', 'Top Hindi Songs');
     DhunAPI.search('Top Hindi Songs 2025', 'music_songs').then(function (list) { renderList(hl, list.slice(0, 8)); })
       .catch(function () { hl.innerHTML = '<p class="empty">Could not load. Check connection.</p>'; });

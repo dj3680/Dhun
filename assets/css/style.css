@@ -414,3 +414,12 @@ body.datasaver .trow .tt b,body.datasaver .scard b{font-family:'Fredoka',sans-se
 /* ===== Queue loading + instant player controls ===== */
 .q-loading{display:flex;align-items:center;justify-content:center;gap:10px;padding:24px 10px;color:var(--ink2);font-weight:800;font-size:14px}
 .spinner-dark{width:18px;height:18px;border-radius:50%;border:2.5px solid rgba(30,27,75,.18);border-top-color:var(--ink);display:inline-block;animation:spin .7s linear infinite}
+
+/* ===== Offline card ===== */
+#offlineCard{position:fixed;inset:0;z-index:95;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(247,243,238,.55);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.offline-in{max-width:340px;width:100%;text-align:center;padding:30px 24px 26px;border-radius:28px}
+.offline-ic{display:inline-flex;width:64px;height:64px;border-radius:50%;background:linear-gradient(135deg,var(--accent2),var(--accent));color:#fff;align-items:center;justify-content:center;margin-bottom:14px}
+.offline-ic svg{width:30px;height:30px}
+.offline-in h3{font-family:Fredoka,sans-serif;font-size:22px;margin-bottom:8px}
+.offline-in p{color:var(--ink2);font-weight:600;font-size:14px;line-height:1.55;margin-bottom:18px}
+.offline-in .btn-accent{width:auto;padding:12px 30px}
