@@ -736,6 +736,26 @@
   function hideModal() { $('#modal').classList.add('hidden'); }
   $('#modal').addEventListener('click', function (e) { if (e.target === e.currentTarget) hideModal(); });
 
+  /* ---------- Back button (Android APK): step back inside the app first,
+     and always ask before exiting ---------- */
+  window.__dhunBack = function () {
+    try {
+      if (!$('#modal').classList.contains('hidden')) { hideModal(); return 'handled'; }
+      if (!$('#player').classList.contains('hidden')) { closePlayer(); return 'handled'; }
+      if (!$('#page-playlist').classList.contains('hidden')) { showPage('library'); return 'handled'; }
+      if (!$('#page-admin').classList.contains('hidden')) { showPage('profile'); return 'handled'; }
+      showModal('<h3>Exit Dhun?</h3><p style="font-weight:600;color:var(--ink2);line-height:1.55">The music will stop. Are you sure you want to exit?</p><br>' +
+        '<div style="display:flex;gap:10px"><button class="btn-glass" id="btnExitStay" style="flex:1">Stay</button><button class="btn-accent" id="btnExitYes" style="flex:1;width:auto">Exit</button></div>');
+      $('#btnExitStay').addEventListener('click', hideModal);
+      $('#btnExitYes').addEventListener('click', function () {
+        hideModal();
+        if (window.DhunBridge && DhunBridge.exitApp) DhunBridge.exitApp();
+        else toast('You can close this tab to exit Dhun');
+      });
+      return 'handled';
+    } catch (e) { return 'none'; }
+  };
+
   /* ================= Data Saver ================= */
   function applyDataSaver(rerender) {
     var on = dataSaver();
