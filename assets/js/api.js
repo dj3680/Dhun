@@ -60,6 +60,32 @@
     return out;
   }
 
+  /* Quality that SOUNDS high but sips data. ~160 kbps AAC/Opus is
+     transparent quality on phone speakers and earbuds — half the data of
+     320 kbps with no audible difference for normal listening.
+     Data Saver targets ~96 kbps (Saavn) / ~64 kbps (Piped). */
+  function pickByTarget(list, targetKbps) {
+    var sorted = list.slice().sort(function (a, b) { return a.k - b.k; });
+    var pick = null;
+    sorted.forEach(function (x) { if (x.k <= targetKbps) pick = x; });
+    return (pick || sorted[0] || {}).url || null;
+  }
+  function pickSaavnUrl(downloadUrl) {
+    var list = (downloadUrl || []).map(function (u) { return { k: parseInt(u.quality, 10) || 0, url: u.url }; }).filter(function (x) { return x.url; });
+    if (!list.length) return null;
+    return pickByTarget(list, DATA_SAVER ? 96 : 160);
+  }
+  function pickPipedAudio(audios) {
+    if (!audios || !audios.length) return null;
+    var target = DATA_SAVER ? 64000 : 160000;
+    var sorted = audios.slice().sort(function (a, b) { return (a.bitrate || 0) - (b.bitrate || 0); });
+    var under = sorted.filter(function (a) { return (a.bitrate || 0) <= target; });
+    if (!under.length) return sorted[0];
+    var opus = under.filter(function (a) { return /opus|webm/i.test(a.mimeType || ''); });
+    var pool = opus.length ? opus : under;
+    return pool[pool.length - 1];
+  }
+
   /* ---- JioSaavn fallback resolver ---- */
   function cleanTitle(t) {
     return String(t || '')
@@ -87,10 +113,7 @@
           if (s > bestScore) { bestScore = s; best = r; }
         });
         if (!best || bestScore < 0.34 || !best.downloadUrl || !best.downloadUrl.length) return null;
-        var urls = best.downloadUrl.slice().sort(function (a, b) {
-          return (parseInt(b.quality, 10) || 0) - (parseInt(a.quality, 10) || 0);
-        });
-        return DATA_SAVER ? urls[urls.length - 1].url : urls[0].url;
+        return pickSaavnUrl(best.downloadUrl);
       });
   }
   /* Failover: if one Saavn server hits its free limit (HTTP 429), the next serves. */
@@ -129,14 +152,7 @@
     streams: function (track) {
       if (typeof track === 'string') track = { id: track, title: '', artist: '' };
       var pipedP = api('/streams/' + encodeURIComponent(track.id)).then(function (d) {
-        var audios = (d.audioStreams || []).slice().sort(function (a, b) { return (b.bitrate || 0) - (a.bitrate || 0); });
-        var chosen = null;
-        if (audios.length) {
-          if (DATA_SAVER) {
-            chosen = audios[audios.length - 1];
-            for (var i = audios.length - 1; i >= 0; i--) { if ((audios[i].bitrate || 0) >= 40000) { chosen = audios[i]; break; } }
-          } else chosen = audios[0];
-        }
+        var chosen = pickPipedAudio(d.audioStreams || []);
         return {
           audio: chosen ? chosen.url : null,
           related: normList(d.relatedStreams),

@@ -922,7 +922,6 @@
         renderQueue();
         updatePlayerUI();
         pushRecent(Player.current);
-        maybePreload();
       }).catch(function () {
         if (mySeq !== Player._seq) return;
         Player.loading = false;
@@ -1185,7 +1184,7 @@
       if (delta > 0 && delta < 2.5) { listenBuf += delta; if (listenBuf >= 15) flushListen(); }
     }
     lastT = audio.currentTime;
-    if (audio.duration && audio.duration - audio.currentTime < 45 && (!Player.preloaded || !Player.preloaded.s)) maybePreload();
+    if (audio.duration && (audio.duration - audio.currentTime < 45 || audio.currentTime > audio.duration / 2) && (!Player.preloaded || !Player.preloaded.s)) maybePreload();
   });
   audio.addEventListener('pause', function () { flushListen(); lastT = 0; });
   audio.addEventListener('seeked', function () { lastT = audio.currentTime; });
