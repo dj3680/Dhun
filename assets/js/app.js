@@ -44,7 +44,7 @@
       if (!raw) {
         var seed = [
           { code: '9588293680', name: 'Dinesh', role: 'admin', active: true, locked: true, sessionId: '', device: '', createdAt: Date.now(), lastLogin: 0 },
-          { code: '9000000002', name: 'Demo User', role: 'user', active: true, locked: true, sessionId: '', device: '', createdAt: Date.now(), lastLogin: 0 }
+          { code: '9000000002', name: 'User', role: 'user', active: true, locked: true, sessionId: '', device: '', createdAt: Date.now(), lastLogin: 0 }
         ];
         localStorage.setItem('dhun_codes', JSON.stringify(seed));
         return seed;
@@ -61,6 +61,7 @@
       var before = list.length;
       list = list.filter(function (c) { return !(c.code === '9000000001' && c.name === 'Admin'); });
       if (list.length !== before) changed = true;
+      list.forEach(function (c) { if (c.code === '9000000002' && c.name === 'Demo User') { c.name = 'User'; changed = true; } });
       if (changed) localStorage.setItem('dhun_codes', JSON.stringify(list));
       return list;
     },
@@ -1107,9 +1108,6 @@
   }
   function init() {
     audio.volume = 1;
-    $('#demoNote').innerHTML = DEMO
-      ? 'TRIAL DEMO — try these Dhun IDs:<br><b>Admin:</b> 9588293680 &nbsp;·&nbsp; <b>User:</b> 9000000002<br><span style="font-size:11px">Demo Dhun IDs are stored on this device only.</span>'
-      : 'Connected to your private backend.';
     renderBoxes();
     if (session && session.code && session.sessionId) {
       Store.validate(session.code, session.sessionId).then(function (res) {

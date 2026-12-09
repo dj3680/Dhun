@@ -16,7 +16,7 @@ passwords — you log in with a **unique 10-digit code number**.
   - see which code is logged in on which device,
   - revoke a code, log out a device, or delete a code.
   - Creating or deleting a code additionally asks for the **admin password**
-    (checked in the app in trial mode, and on the server once the backend is
+    (checked in the app in device mode, and on the server once the backend is
     connected).
 - **Restrict login to other devices.** A Profile toggle (ON by default).
   While ON and the account is logged in on a device, the same Dhun ID cannot
@@ -32,18 +32,12 @@ passwords — you log in with a **unique 10-digit code number**.
 - **Player.** Full player with queue, related songs (autoplay), shuffle,
   repeat, seek and volume — plus phone lock-screen controls.
 
-## Trial / demo mode (default)
+## Device mode (default)
 
-Out of the box the app runs in demo mode — codes are stored on the device
-itself so the complete flow can be tested instantly:
-
-| Role  | Code       |
-| ----- | ---------- |
-| Admin | 9588293680 |
-| User  | 9000000002 |
-
-Demo Dhun IDs are visible in the source and stored per-device. Do not share
-real access until the backend below is connected.
+Out of the box the app stores Dhun IDs on the device itself, so the
+complete flow works instantly with no server. IDs are managed from the
+Admin Panel inside the app. For real multi-device use, connect the
+backend below — IDs, sessions and user data then live on the server.
 
 ## Going real: connect the free backend (2 minutes)
 
