@@ -4,9 +4,8 @@
  *   code | name | role | active | sessionId | device | createdAt | lastLogin | locked
  *
  * Setup (2 minutes, same as StuDy):
- *  1. Create a Google Sheet, rename the first tab to: Codes
- *     Put the header row above in row 1.
- *     Add your admin row:  9000000001 | Your Name | admin | TRUE | | | |
+ *  1. Create a Google Sheet (the Codes + UserData tabs, headers and the
+ *     admin row are created automatically on first use).
  *  2. Extensions → Apps Script → paste this whole file → Save.
  *  3. Deploy → New deployment → Web app → Execute as: Me,
  *     Who has access: Anyone → Deploy → copy the Web App URL.
@@ -68,8 +67,28 @@ function requireAdmin_(code, sessionId) {
   return rec;
 }
 
+function ensureSetup_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(TAB);
+  if (!sh) {
+    sh = ss.insertSheet(TAB);
+    sh.getRange('A:A').setNumberFormat('@');
+    sh.appendRow(['code', 'name', 'role', 'active', 'sessionId', 'device', 'createdAt', 'lastLogin', 'locked']);
+  }
+  if (sh.getLastRow() < 2) {
+    var now = new Date().getTime();
+    sh.appendRow(['9588293680', 'Dinesh', 'admin', true, '', '', now, 0, true]);
+    sh.appendRow(['9000000002', 'User', 'user', true, '', '', now, 0, true]);
+  }
+  if (!ss.getSheetByName('UserData')) {
+    var ud = ss.insertSheet('UserData');
+    ud.appendRow(['code', 'data', 'updatedAt']);
+  }
+}
+
 function doPost(e) {
   try {
+    ensureSetup_();
     var body = JSON.parse(e.postData.contents || '{}');
     var action = body.action;
     var sh = sheet_();

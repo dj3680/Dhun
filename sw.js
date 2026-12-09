@@ -1,14 +1,14 @@
 // Dhun service worker — caches the app shell so Dhun opens instantly and
 // can be installed. Music streams and API calls always go to the network.
-var CACHE = 'dhun-v18';
+var CACHE = 'dhun-v19';
 var SHELL = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './assets/css/style.css?v=12',
+  './assets/css/style.css?v=13',
   './assets/js/config.js?v=2',
   './assets/js/api.js?v=4',
-  './assets/js/app.js?v=14',
+  './assets/js/app.js?v=15',
   './assets/img/icon.svg',
   './assets/img/icon.svg'
 ];
@@ -21,8 +21,13 @@ self.addEventListener('activate', function (e) {
   }).then(function () { return self.clients.claim(); }));
 });
 self.addEventListener('fetch', function (e) {
-  var url = e.request.url;
-  if (e.request.method !== 'GET' || url.indexOf('pipedapi') >= 0 || url.indexOf('googlevideo') >= 0 || url.indexOf('ytimg') >= 0 || url.indexOf('script.google') >= 0) return;
+  if (e.request.method !== 'GET') return;
+  var url;
+  try { url = new URL(e.request.url); } catch (err) { return; }
+  // Music streams and API calls are NEVER stored on the device — only the
+  // app's own shell files are cached. Played songs live in the player's
+  // temporary memory buffer and are discarded.
+  if (url.origin !== self.location.origin) return;
   e.respondWith(
     caches.match(e.request, { ignoreSearch: false }).then(function (hit) {
       return hit || fetch(e.request).then(function (res) {

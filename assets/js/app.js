@@ -172,6 +172,7 @@
     if (!d0.stats) d0.stats = { listened: 0, plays: {} };
     if (!d0.stats.plays) d0.stats.plays = {};
     if (!d0.prefs) d0.prefs = { dataSaver: false };
+    if (!d0.searches) d0.searches = [];
     return d0;
   }
   var syncTimer = null;
@@ -455,9 +456,55 @@
   /* ================= Search ================= */
   var searchBusy = false;
   function hideSuggest() { $('#suggestBox').classList.add('hidden'); }
+  /* ---------- Search history (per Dhun ID, deletable) ---------- */
+  function pushSearch(q) {
+    var d = userData();
+    var arr = (d.searches || []).filter(function (x) { return x.toLowerCase() !== q.toLowerCase(); });
+    arr.unshift(q);
+    d.searches = arr.slice(0, 10);
+    saveUserData(d);
+    renderHistory();
+  }
+  function renderHistory() {
+    var d = userData();
+    var list = d.searches || [];
+    var box = $('#searchHistory');
+    if (!list.length || $('#searchInput').value.trim()) { box.classList.add('hidden'); return; }
+    $('#histList').innerHTML = list.map(function (q) {
+      return '<div class="hist-row" data-hist="' + esc(q) + '"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>' + esc(q) + '</span><button class="hist-x" data-hist-del="' + esc(q) + '" aria-label="Remove"><svg class="ic" viewBox="0 0 24 24"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg></button></div>';
+    }).join('');
+    box.classList.remove('hidden');
+  }
+  $('#histList').addEventListener('click', function (e) {
+    var del = e.target.closest('[data-hist-del]');
+    if (del) {
+      e.stopPropagation();
+      var q = del.getAttribute('data-hist-del');
+      var d = userData();
+      d.searches = (d.searches || []).filter(function (x) { return x !== q; });
+      saveUserData(d);
+      renderHistory();
+      return;
+    }
+    var row = e.target.closest('[data-hist]');
+    if (!row) return;
+    var s = row.getAttribute('data-hist');
+    $('#searchInput').value = s;
+    doSearch(s);
+  });
+  $('#btnClearHist').addEventListener('click', function () {
+    var d = userData();
+    d.searches = [];
+    saveUserData(d);
+    renderHistory();
+    toast('Search history cleared');
+  });
+
   function doSearch(q) {
     q = (q || '').trim(); if (!q || searchBusy) return;
     hideSuggest();
+    $('#searchHistory').classList.add('hidden');
+    pushSearch(q);
     searchBusy = true;
     var el = $('#searchResults');
     el.setAttribute('data-source', 'Search: ' + q);
@@ -505,6 +552,44 @@
     var b = e.target.closest('.chip'); if (!b) return;
     $('#searchInput').value = b.textContent.trim();
     doSearch(b.textContent);
+  });
+  $('#searchInput').addEventListener('focus', renderHistory);
+  $('#searchInput').addEventListener('input', function () {
+    if (!this.value.trim()) renderHistory();
+    else $('#searchHistory').classList.add('hidden');
+  });
+
+  /* ---------- Voice search ---------- */
+  var recog = null, listening = false;
+  $('#btnMic').addEventListener('click', function () {
+    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { toast('Voice search is not available in this browser'); return; }
+    if (listening && recog) { recog.stop(); return; }
+    var btn = this, input = $('#searchInput');
+    recog = new SR();
+    recog.lang = 'en-IN';
+    recog.interimResults = false;
+    recog.maxAlternatives = 1;
+    recog.onresult = function (ev) {
+      var text = (ev.results[0] && ev.results[0][0] && ev.results[0][0].transcript || '').trim();
+      if (text) { input.value = text; doSearch(text); }
+    };
+    recog.onend = function () {
+      listening = false;
+      btn.classList.remove('listening');
+      input.placeholder = 'Songs, artists, albums…';
+    };
+    recog.onerror = function (ev) {
+      if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') toast('Microphone permission denied');
+      else if (ev.error === 'no-speech') toast('Did not catch that — try again');
+    };
+    try {
+      recog.start();
+      listening = true;
+      btn.classList.add('listening');
+      input.placeholder = 'Listening… speak now';
+      input.focus();
+    } catch (e) { }
   });
 
   /* ================= Library / playlists ================= */
