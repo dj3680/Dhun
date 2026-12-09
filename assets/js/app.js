@@ -525,6 +525,7 @@
   function doSearch(q) {
     q = (q || '').trim(); if (!q || searchBusy) return;
     hideSuggest();
+    $('#searchInput').blur();   // close the keyboard once the search starts
     $('#searchHistory').classList.add('hidden');
     pushSearch(q);
     searchBusy = true;
