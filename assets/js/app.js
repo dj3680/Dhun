@@ -585,40 +585,8 @@
     else $('#searchHistory').classList.add('hidden');
   });
 
-  /* ---------- Voice search ---------- */
-  var recog = null, listening = false;
-  $('#btnMic').addEventListener('click', function () {
-    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) { toast('Voice search is not available in this browser'); return; }
-    if (listening && recog) { recog.stop(); return; }
-    var btn = this, input = $('#searchInput');
-    recog = new SR();
-    recog.lang = 'en-IN';
-    recog.interimResults = false;
-    recog.maxAlternatives = 1;
-    recog.onresult = function (ev) {
-      var text = (ev.results[0] && ev.results[0][0] && ev.results[0][0].transcript || '').trim();
-      if (text) { input.value = text; doSearch(text); }
-    };
-    recog.onend = function () {
-      listening = false;
-      btn.classList.remove('listening');
-      input.placeholder = 'Songs, artists, albums…';
-    };
-    recog.onerror = function (ev) {
-      if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') toast('Microphone permission denied');
-      else if (ev.error === 'no-speech') toast('Did not catch that — try again');
-    };
-    try {
-      recog.start();
-      listening = true;
-      btn.classList.add('listening');
-      input.placeholder = 'Listening… speak now';
-      input.focus();
-    } catch (e) { }
-  });
 
-  /* ================= Library / playlists ================= */
+/* ================= Library / playlists ================= */
   var listCtx = { type: 'liked', id: null };
   function renderLibrary() {
     var d = userData();
