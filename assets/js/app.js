@@ -173,6 +173,8 @@
     if (!d0.stats.plays) d0.stats.plays = {};
     if (!d0.prefs) d0.prefs = { dataSaver: false };
     if (!d0.searches) d0.searches = [];
+    if (!d0.taste) d0.taste = { cats: {} };
+    if (!d0.taste.cats) d0.taste.cats = {};
     return d0;
   }
   var syncTimer = null;
@@ -426,17 +428,37 @@
       renderShelf(rc, d.recent.slice(0, 12));
       renderList($('#recentList'), d.recent.slice(0, 10));
     }
-    var taste = tasteArtists();
-    if (taste.length) {
-      var label = taste[0].replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+    var tc = tasteCats();
+    if (tc.length) {
+      var topCats = tc.slice(0, 2);
+      var totW = tc.reduce(function (s, x) { return s + x.w; }, 0);
       var mr = $('#madeRow'); mr.classList.remove('hidden');
-      mr.querySelector('h3').textContent = 'Made for you · ' + label;
+      mr.querySelector('h3').textContent = (tc[0].w / totW >= 0.5 && CATS[tc[0].cat])
+        ? 'Made for you · ' + CATS[tc[0].cat].name : 'Made for you';
       var ms = $('#madeShelf'); ms.setAttribute('data-source', 'Made for you');
-      DhunAPI.search(taste[0] + ' songs', 'music_songs').then(function (list) {
+      Promise.all(topCats.map(function (x) {
+        return DhunAPI.search(CATS[x.cat].q, 'music_songs').catch(function () { return []; });
+      })).then(function (lists) {
         var seen = {};
         (d.recent || []).forEach(function (t) { seen[t.id] = 1; });
-        var fresh = list.filter(function (t) { return !seen[t.id]; });
-        renderShelf(ms, (fresh.length ? fresh : list).slice(0, 12));
+        var perArtist = {}, out = [], ptr = lists.map(function () { return 0; }), guard = 0;
+        while (out.length < 12 && guard++ < 300) {
+          var progressed = false;
+          for (var li = 0; li < lists.length && out.length < 12; li++) {
+            var list = lists[li];
+            while (ptr[li] < list.length) {
+              var t = list[ptr[li]++];
+              if (seen[t.id]) continue;
+              var ak = artistKey(t.artist);
+              if ((perArtist[ak] || 0) >= 2) continue;   // many singers, not one on repeat
+              perArtist[ak] = (perArtist[ak] || 0) + 1;
+              seen[t.id] = 1; out.push(t); progressed = true; break;
+            }
+          }
+          if (!progressed) break;
+        }
+        if (out.length) renderShelf(ms, out);
+        else mr.classList.add('hidden');
       }).catch(function () { mr.classList.add('hidden'); });
     }
     if (homeLoaded) return;
@@ -667,7 +689,12 @@
     var i = -1;
     d.liked.forEach(function (x, ix) { if (x.id === tid) i = ix; });
     if (i >= 0) { d.liked.splice(i, 1); toast('Removed from Liked Songs'); }
-    else { d.liked.unshift(t); toast('Added to Liked Songs'); }
+    else {
+      d.liked.unshift(t);
+      var lcat = categorize(t);
+      d.taste.cats[lcat] = (d.taste.cats[lcat] || 0) + 3;
+      toast('Added to Liked Songs');
+    }
     saveUserData(d);
     refreshLikeIcons();
     if (currentPage === 'library') renderLibrary();
@@ -1004,13 +1031,61 @@
     renderList(rl, Player.related.slice(0, 10));
   }
 
-  /* ============ Taste: playback adapts to what the user plays & likes ============ */
+  /* ============ Taste: follows the KIND of music, not one singer ============
+     Every track is classified into a taste category (devotional, new
+     Bollywood, Punjabi, lo-fi…). Plays and likes build the account's own
+     taste profile over time, and recommendations are drawn from those
+     categories across many singers and channels. */
+  var CATS = {
+    devotional: { name: 'Devotional', q: 'Best devotional bhajan songs' },
+    lofi: { name: 'Lo-fi', q: 'Hindi lofi songs' },
+    sufi: { name: 'Sufi', q: 'Best sufi songs collection' },
+    old: { name: 'Evergreen Old', q: 'Evergreen old Hindi songs' },
+    haryanvi: { name: 'Haryanvi', q: 'Latest Haryanvi songs' },
+    punjabi: { name: 'Punjabi', q: 'Latest Punjabi songs' },
+    sad: { name: 'Sad', q: 'Sad Hindi songs' },
+    party: { name: 'Party', q: 'Bollywood party dance songs' },
+    romantic: { name: 'Romantic', q: 'Romantic Hindi love songs' },
+    bollywood: { name: 'Bollywood', q: 'Latest Bollywood songs 2026' }
+  };
+  var CAT_RULES = [
+    ['devotional', ['bhajan', 'aarti', 'mantra', 'bhakti', 'devotional', 'chalisa', 'hanuman', 'mahadev', 'bholenath', 'krishna', 'radhe', 'shyam', 'siya ram', 'ram ji', 'ganesh', 'durga', 'lakshmi', 'laxmi', 'saraswati', 'sai baba', 'kirtan', 'satsang', 'shabad', 'ardas', 'waheguru', 'om namah', 'jagran', 'vaishno', 'bhagwan']],
+    ['lofi', ['lofi', 'lo-fi', 'slowed', 'reverb']],
+    ['sufi', ['sufi', 'qawwali', 'nusrat', 'rahat fateh']],
+    ['old', ['evergreen', 'old hindi', 'old songs', 'classic hits', 'retro', '90s songs', '80s songs', 'kishore kumar', 'lata mangeshkar', 'mohammed rafi', 'mohd rafi', 'asha bhosle', 'purane gaane']],
+    ['haryanvi', ['haryanvi', 'chhaniwala', 'masoom sharma', 'sapna choudhary', 'renuka panwar']],
+    ['punjabi', ['punjabi', 'sidhu moose', 'diljit', 'karan aujla', 'ap dhillon', 'amrinder gill', 'gippy grewal', 'guru randhawa', 'jass manak']],
+    ['sad', ['sad song', 'dard', 'judai', 'bewafa', 'broken heart']],
+    ['party', ['party song', 'dance song', 'dj remix', 'club mix']],
+    ['romantic', ['romantic', 'love song', 'ishq', 'mohabbat']]
+  ];
+  function categorize(t) {
+    if (!t) return 'bollywood';
+    var s = ((t.title || '') + ' ' + (t.artist || '')).toLowerCase();
+    for (var i = 0; i < CAT_RULES.length; i++) {
+      var words = CAT_RULES[i][1];
+      for (var j = 0; j < words.length; j++) if (s.indexOf(words[j]) >= 0) return CAT_RULES[i][0];
+    }
+    return 'bollywood';
+  }
+  function tasteCats() {
+    if (!session) return [];
+    var d = userData(), w = {};
+    function add(cat, n) { if (cat) w[cat] = (w[cat] || 0) + n; }
+    Object.keys(d.taste.cats || {}).forEach(function (c) { add(c, d.taste.cats[c]); });
+    d.liked.forEach(function (t) { add(categorize(t), 3); });
+    (d.recent || []).forEach(function (t) { add(categorize(t), 1); });
+    Object.keys(d.stats.plays || {}).forEach(function (id) { var p = d.stats.plays[id]; add(categorize({ title: p.t, artist: p.a }), (p.c || 1) * 2); });
+    return Object.keys(w).sort(function (a, b) { return w[b] - w[a]; }).map(function (c) { return { cat: c, w: w[c] }; });
+  }
   function notePlay(t) {
     if (!session || !t) return;
     var d = userData();
     var p = d.stats.plays[t.id] || { c: 0, a: t.artist || '', t: t.title || '' };
     p.c++; p.a = t.artist || p.a; p.t = t.title || p.t;
     d.stats.plays[t.id] = p;
+    var cat = categorize(t);
+    d.taste.cats[cat] = (d.taste.cats[cat] || 0) + 1;
     saveUserData(d);
   }
   function artistKey(a) { return String(a || '').toLowerCase().split('•')[0].split(',')[0].trim(); }
@@ -1025,17 +1100,29 @@
   }
   function tasteSort(list, current) {
     if (!current) return list;
-    var mine = tasteArtists().slice(0, 3);
-    var cur = artistKey(current.artist);
-    return list.slice().sort(function (a, b) {
-      function sc(t) {
-        var k = artistKey(t.artist), s = 0;
-        if (k && k === cur) s += 3;
-        if (mine.indexOf(k) >= 0) s += 1;
-        return s;
+    var myCats = tasteCats().slice(0, 3).map(function (x) { return x.cat; });
+    var curCat = categorize(current), cur = artistKey(current.artist);
+    var scored = list.map(function (t, i) {
+      var s = 0, cat = categorize(t), k = artistKey(t.artist);
+      if (cat === curCat) s += 3;
+      if (myCats.indexOf(cat) >= 0) s += 2;
+      if (k && k === cur) s += 0.5;
+      return { t: t, s: s, i: i };
+    }).sort(function (a, b) { return (b.s - a.s) || (a.i - b.i); });
+    // Space artists out: the same singer should not repeat within 2 slots.
+    var pool = scored.map(function (x) { return x.t; }), out = [], prev1 = '', prev2 = '';
+    while (pool.length) {
+      var pick = -1;
+      for (var j = 0; j < pool.length; j++) {
+        var ak = artistKey(pool[j].artist);
+        if (ak !== prev1 && ak !== prev2) { pick = j; break; }
       }
-      return sc(b) - sc(a);
-    });
+      if (pick < 0) pick = 0;
+      var chosen = pool.splice(pick, 1)[0];
+      out.push(chosen);
+      prev2 = prev1; prev1 = artistKey(chosen.artist);
+    }
+    return out;
   }
 
   audio.addEventListener('play', updatePlayButtons);

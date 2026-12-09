@@ -4,7 +4,7 @@
 // paste its Web App URL here — then codes, sessions and the admin panel work
 // across all devices for real.
 window.DHUN_CONFIG = {
-  BACKEND_URL: '',
+  BACKEND_URL: 'https://script.google.com/macros/s/AKfycby1GUkxuqOqCcfBz9I2Nosv2WrPpZrTHMa_UFltgSyBbS8MUYyUrwD-0hpN6ruG9IkdXA/exec',
   APP_NAME: 'Dhun',
   ADMIN_ID: '9588293680',
   // Asked in the app before a Dhun ID is created or deleted.
