@@ -877,6 +877,7 @@
         if (s.artist) { Player.current.artist = s.artist; }
         if (s.thumb) { Player.current.thumb = s.thumb; }
         cancelFade();
+        Player._streamObj = s; Player._altUsed = false;
         audio.src = s.audio;
         audio.play().catch(function () { });
         notePlay(Player.current);
@@ -1117,6 +1118,14 @@
   audio.addEventListener('play', updatePlayButtons);
   audio.addEventListener('pause', updatePlayButtons);
   audio.addEventListener('ended', function () { Player.next(true); });
+  // If the winning server's link fails, swap once to the backup link.
+  audio.addEventListener('error', function () {
+    var so = Player._streamObj;
+    if (!so || Player._altUsed || !so.alt || !Player.current) return;
+    Player._altUsed = true;
+    audio.src = so.alt;
+    audio.play().catch(function () { });
+  });
   var lastT = 0, listenBuf = 0;
   function flushListen() {
     if (!session || listenBuf < 1) { listenBuf = 0; return; }

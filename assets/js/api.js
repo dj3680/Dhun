@@ -120,9 +120,15 @@
       return api('/trending?region=IN').then(function (d) { return normList(d); });
     },
     // Accepts a track object {id, title, artist} (or a bare id string).
+    // INSTANT START: Piped and Saavn are asked IN PARALLEL and the first
+    // playable link wins, so the song starts streaming (progressively, in
+    // small chunks) instead of waiting for one server after the other. The
+    // slower server's link is kept as `alt` — if the winning link fails,
+    // the player swaps to it. Piped's related list still arrives with its
+    // answer whenever it lands first.
     streams: function (track) {
       if (typeof track === 'string') track = { id: track, title: '', artist: '' };
-      return api('/streams/' + encodeURIComponent(track.id)).then(function (d) {
+      var pipedP = api('/streams/' + encodeURIComponent(track.id)).then(function (d) {
         var audios = (d.audioStreams || []).slice().sort(function (a, b) { return (b.bitrate || 0) - (a.bitrate || 0); });
         var chosen = null;
         if (audios.length) {
@@ -131,23 +137,33 @@
             for (var i = audios.length - 1; i >= 0; i--) { if ((audios[i].bitrate || 0) >= 40000) { chosen = audios[i]; break; } }
           } else chosen = audios[0];
         }
-        var base = {
+        return {
           audio: chosen ? chosen.url : null,
           related: normList(d.relatedStreams),
           title: d.title, artist: d.uploader, thumb: d.thumbnailUrl, duration: d.duration
         };
-        if (base.audio) return base;
-        // Piped could not extract audio — resolve the same song via Saavn.
-        return saavnResolve(track).then(function (url) {
-          base.audio = url;
-          base.via = url ? 'saavn' : null;
-          return base;
+      }).catch(function () { return null; });
+      var saavnP = saavnResolve(track).then(function (u) { return u || null; }).catch(function () { return null; });
+      return new Promise(function (resolve) {
+        var done = false, pipedRes = null, saavnUrl = null;
+        function finish(audio, via, base) {
+          if (done) return; done = true;
+          var out = base || { related: [], title: track.title, artist: track.artist, thumb: track.thumb, duration: track.duration };
+          out.audio = audio; out.via = via;
+          if (via !== 'saavn') saavnP.then(function (u) { if (u && !out.alt) out.alt = u; });
+          if (via !== 'piped') pipedP.then(function (b) { if (b && b.audio && !out.alt) out.alt = b.audio; });
+          resolve(out);
+        }
+        pipedP.then(function (b) {
+          pipedRes = b;
+          if (b && b.audio) finish(b.audio, 'piped', b);
+          else if (saavnUrl) finish(saavnUrl, 'saavn', b);
         });
-      }).catch(function () {
-        // Piped entirely down for this song — Saavn only.
-        return saavnResolve(track).then(function (url) {
-          return { audio: url, related: [], title: track.title, artist: track.artist, thumb: track.thumb, duration: track.duration, via: url ? 'saavn' : null };
+        saavnP.then(function (u) {
+          saavnUrl = u;
+          if (u) finish(u, 'saavn', pipedRes);
         });
+        Promise.all([pipedP, saavnP]).then(function () { finish(null, null, pipedRes); });
       });
     },
     playlist: function (id) {

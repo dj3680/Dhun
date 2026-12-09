@@ -1,14 +1,14 @@
 // Dhun service worker — caches the app shell so Dhun opens instantly and
 // can be installed. Music streams and API calls always go to the network.
-var CACHE = 'dhun-v24';
+var CACHE = 'dhun-v25';
 var SHELL = [
   './',
   './index.html',
   './manifest.webmanifest',
   './assets/css/style.css?v=14',
   './assets/js/config.js?v=3',
-  './assets/js/api.js?v=4',
-  './assets/js/app.js?v=20',
+  './assets/js/api.js?v=5',
+  './assets/js/app.js?v=21',
   './assets/img/icon.svg',
   './assets/img/icon.svg'
 ];
