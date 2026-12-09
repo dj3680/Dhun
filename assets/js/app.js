@@ -519,6 +519,10 @@
     });
   }
   $('#btnSearch').addEventListener('click', function () { doSearch($('#searchInput').value); });
+  // The keyboard's Enter / Search key submits the form on phones — that is
+  // the reliable path (a bare input swallows the key in some WebViews).
+  $('#searchForm').addEventListener('submit', function (e) { e.preventDefault(); doSearch($('#searchInput').value); });
+  $('#searchInput').addEventListener('search', function () { doSearch(this.value); });
   $('#searchInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') doSearch(e.target.value); if (e.key === 'Escape') hideSuggest(); });
 
   /* Live suggestions while typing */

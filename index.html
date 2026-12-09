@@ -87,12 +87,12 @@
     <div class="page hidden" id="page-search">
       <h2>Search</h2>
       <p class="sub">Find any song, artist or album.</p>
-      <div class="glass searchbar">
+      <form class="glass searchbar" id="searchForm">
         <svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/></svg>
-        <input id="searchInput" type="search" placeholder="Songs, artists, albums…" autocomplete="off">
-        <button id="btnMic" class="mic-btn" aria-label="Voice search"><svg class="ic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><line x1="12" y1="18" x2="12" y2="21"/></svg></button>
-        <button id="btnSearch" class="btn-small">Search</button>
-      </div>
+        <input id="searchInput" type="search" placeholder="Songs, artists, albums…" autocomplete="off" enterkeyhint="search">
+        <button id="btnMic" type="button" class="mic-btn" aria-label="Voice search"><svg class="ic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><line x1="12" y1="18" x2="12" y2="21"/></svg></button>
+        <button id="btnSearch" type="submit" class="btn-small">Search</button>
+      </form>
       <div id="suggestBox" class="glass suggest hidden"></div>
       <div id="searchHistory" class="hidden">
         <div class="hist-head"><h3>Recent searches</h3><button id="btnClearHist" class="link-btn">Clear all</button></div>
@@ -265,6 +265,6 @@
 
 <script src="assets/js/config.js?v=2"></script>
 <script src="assets/js/api.js?v=4"></script>
-<script src="assets/js/app.js?v=15"></script>
+<script src="assets/js/app.js?v=16"></script>
 </body>
 </html>
